@@ -468,7 +468,7 @@ body{font-family:'Noto Sans TC',sans-serif;background:#fff;color:#1a1a1a;padding
     </div>
     <div class="un">進項＝（營造＋建築師＋管銷＋銷售＋顧問費）÷(1＋稅率)×稅率</div>
   </div>
-  <div class="fd"><label>房屋價值比例</label><input type="text" data-expr id="s2-house" value="45"/><div class="un">%（售價中房屋部分，餘為土地；預設45%，可依施行細則§21房屋評定現值：土地公告現值比例調整）</div></div>
+  <div class="fd"><label>房屋價值比例</label><input type="text" data-expr id="s2-house" value="33"/><div class="un">%（售價中房屋部分，餘為土地；預設33%，可依施行細則§21房屋評定現值：土地公告現值比例調整；地主車位一律全額）</div></div>
   <div class="fd"><label>智慧建築費率</label><input type="text" data-expr id="s2-smart" value="6" min="6" max="8" step="0.5"/><div class="un">%（基地×法定容積×費率×公告現值×0.7，預設6%）</div></div>
 </div>
 <div class="cb-row" style="margin-top:10px;">
@@ -962,11 +962,11 @@ function setTaxMode(v,silent){
   const m=v==='company'?'company':'vat';
   const h=document.getElementById('s2-tax-mode');if(h)h.value=m;
   document.querySelectorAll('input[name="s2-tax-mode-r"]').forEach(r=>r.checked=r.value===m);
-  ['s2-vat-on','s2-swap-payer','s2-input-on','s2-house'].forEach(id=>{const e=document.getElementById(id);if(e){e.disabled=m==='company';const w=e.closest('.fd');if(w)w.style.opacity=m==='company'?'0.45':'1';}});
+  ['s2-vat-on','s2-swap-payer','s2-input-on'].forEach(id=>{const e=document.getElementById(id);if(e){e.disabled=m==='company';const w=e.closest('.fd');if(w)w.style.opacity=m==='company'?'0.45':'1';}});
   const box=document.getElementById('tax-mode-box');if(box){box.style.borderColor=m==='company'?'#185FA5':'#D85A30';box.style.background=m==='company'?'#EBF3FC':'#FFF4EE';}
   const hint=document.getElementById('tax-mode-hint');
   if(hint)hint.innerHTML=m==='company'
-    ?'<b>公司版（對齊 Excel 投報）</b>：只算互易營業稅＝（地主分回坪數×售價×<b>45%</b>＋地主車位<b>全額</b>）×稅率，由建商負擔；<b>不算</b>建商自售營業稅、<b>不扣</b>進項。下方灰色欄位公司版不使用。'
+    ?'<b>公司版（對齊 Excel 投報）</b>：只算互易營業稅＝（地主分回坪數×售價×<b>房屋價值比例</b>＋地主車位<b>全額</b>）×稅率，由建商負擔；<b>不算</b>建商自售營業稅、<b>不扣</b>進項。房屋價值比例預設 33%，可在下方調整；其他灰色欄位公司版不使用。'
     :'加值型：自售營業稅（房屋部分）＋互易營業稅（地主分回房屋部分）－進項扣抵，房屋比例與負擔方可調。';
   if(!silent&&typeof runCalc==='function')runCalc();
 }
@@ -1468,14 +1468,14 @@ function calcS2(){
   const propTaxOn=swapPayer!=='off';
   const inputOn=document.getElementById('s2-input-on')?.checked!==false;
   const hv=parseFloat(document.getElementById('s2-house')?.value);
-  const houseR=taxMode==='company'?0.45:(isFinite(hv)?Math.min(100,Math.max(0,hv))/100:0.45);
+  const houseR=isFinite(hv)?Math.min(100,Math.max(0,hv))/100:0.33;   // 2026-12-02 起公司版也用畫面上的比例（預設 33%）
   const NEGV=negVals();                         // ③頁談判讓步（坪、車位、現金）
   // 營業稅
   // 加值型：自售銷項（房屋部分，價內）＋互易銷項（地主分回房屋部分）－進項扣抵；互易稅可選負擔方
-  // 公司版（對齊Excel）：只算互易稅＝（地主分回坪價×45%＋地主車位全額）×稅率，建商負擔，不算自售、不扣進項
+  // 公司版：只算互易稅＝（地主分回坪價×房屋價值比例（預設33%）＋地主車位全額）×稅率，建商負擔，不算自售、不扣進項
   function calcVAT(saleRev,swapHouseRev,swapCarRev,inputBase){
     if(taxMode==='company'){
-      const propTax=(swapHouseRev*0.45+swapCarRev)*vatR;
+      const propTax=(swapHouseRev*houseR+swapCarRev)*vatR;
       return{vatY:0,propTax,inVat:0,inVatRaw:0,ownerPaid:0,netVat:propTax};
     }
     const vatY=vatOn?saleRev*houseR/(1+vatR)*vatR:0;
@@ -1797,7 +1797,7 @@ function displayS2(res,blendedROE,blendedROA,totalRev,totalCost,totalProfit){
     ['　互易營業稅（地主分回房屋部分）',r=>r.propTax,r=>r.propTax,r=>r.propTax,
       r=>'無（自地自建）',
       r=>gv('s2-tax-mode')==='company'
-        ?`公司版：（地主分回坪價×45%＋地主車位全額）× ${gf('s2-vat')}%${r.negP||r.negC?'（含談判讓坪／讓車位）':''}`
+        ?`公司版：（地主分回坪價×房屋${gf('s2-house')}%＋地主車位全額）× ${gf('s2-vat')}%${r.negP||r.negC?'（含談判讓坪／讓車位）':''}`
         :`地主分回${fmtW(r.vatSwapBase,0)} × 房屋${gf('s2-house')}% × ${gf('s2-vat')}%（建商申報）${r.negP||r.negC?'（含談判讓坪／讓車位）':''}`,
       r=>'無（委託興建）'],
     ...(gv('s2-swap-payer')==='owner'?[['　地主負擔互易營業稅（向地主收回）',null,r=>-(r.ownerVatPaid||0),null,
