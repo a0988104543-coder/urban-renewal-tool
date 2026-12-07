@@ -1063,19 +1063,25 @@ const ZT_TP={'住一':[60,30],'住二':[120,35],'住二之一':[160,35],'住二�
 //   v＝已用 108 年土管通檢書查證；其餘取自網路整理表，未逐一查證。
 const NT_BASE={'住':[null,50],'商':[null,70],'工業':[210,60],'行政':[250,50],'文教':[250,50]};
 const NT_FAR={
-  '板橋':{'住':300,'商':460},'三重':{'住':300,'商':440},'新莊':{'住':300,'商':440},'永和':{'住':300,'商':440},'中和':{'住':300,'商':440},
+  '板橋':{'住':300,'商':460,v:1},'三重':{'住':300,'商':440,v:1},'新莊':{'住':300,'商':440,v:1},'永和':{'住':300,'商':440,v:1},'中和':{'住':300,'商':440,v:1},
   '三峽':{'住':210,'商':350},'蘆洲':{'住':200,'商':320},'淡水':{'住':200,'商':320},'石碇':{'住':280,'商':360},
   '五股':{'住':200,'商':300},'泰山':{'住':200,'商':300},'石門':{'住':200,'商':280},'八里':{'住':200,'商':280,v:1},'瑞芳':{'住':200,'商':280},'貢寮':{'住':200,'商':280},
   '深坑':{'住':200},'三芝':{'住':180,'商':240},'金山':{'住':180,'商':240},'雙溪':{'住':180,'商':240},'平溪':{'住':120,'商':240},'烏來':{'住':120,'商':180},'坪林':{'住':120,'商':180},
   '土城':{'住一':180,'住二':240,'商一':240,'商二':320},
   '樹林':{'住一':260,'住二':250,'住三':120,'商':380,v:1},
   '鶯歌':{'住':200,'商':350,v:1},
-  '汐止':{'住一':200,'住二':240,'商':320},
+  '汐止':{'住一':200,'住二':240,'商':320,v:1},
   '新店':{'住三':280,'住四':300,'商二':420,'商三':440,'景觀商':300,v:1},
   '萬里':{'住二':180,'商二':300},
   '林口':{'住一':120,'住二':150,'住三':180,'住四':240,'住五':300}
 };
 const NT_BCR_OVR={'新店':{'景觀商':60}};
+// 新北「臨未達 8m 道路容積折減」（86 年臺北縣共通性土管）只存在 11 處都市計畫區（新北市都委會 112.11.17 第 157 次會議紀錄），
+// 112.12.26 起其中 9 處住宅區：依都市更新條例實施都更且臨 6m 以上未達 8m 計畫道路（或符合條件之現有巷道）者，容積率得調整為 240%。
+// 依 112.12.26 核定各案土管要點查證：res＝適用的住宅區種別（true＝全部）、com＝商業區是否折減（320%）。
+// 淡水只有竹圍地區細部計畫適用、工具無法以行政區判斷，改以紅字提醒。
+const NT_REDUCE={'板橋':{res:true,com:true},'三重':{res:true,com:true},'新莊':{res:true,com:true},'中和':{res:true,com:true},
+  '永和':{res:true,com:true},'新店':{res:true,com:true},'樹林':{res:['住一','住二'],com:true},'汐止':{res:true,com:false}};
 // 使用分區名稱 → 簡稱（住三、住三之一、商二、工二、住、商、工業、景觀商…）
 function normZone(s){
   s=String(s||'').replace(/\s+/g,'').replace(/[（(].*$/,'')
@@ -1120,11 +1126,17 @@ function zoneRate(city,dist,zone,W){
     const bcr=(NT_BCR_OVR[d]&&NT_BCR_OVR[d][z])??(base?base[1]:null);
     if(far==null&&bcr==null)return null;
     let src=T?(d+(T.v?'（已查證）':'（網路整理表，未查證）')):'新北施行細則附表一';
-    // 各計畫區土管要點：面臨計畫道路或指定現有巷道寬度未達 8m，住宅區容積率 ≤200%、商業區 ≤320%
+    // 容積折減（僅 NT_REDUCE 所列計畫區）：面臨計畫道路或指定現有巷道寬度未達 8m，住宅區 ≤200%、商業區 ≤320%
     //（現有巷道可連通 8m 以上已開闢計畫道路且具公用地役權寬達 8m 者不受限，工具不判斷）
-    if(far!=null&&W>0&&W<8){
-      const cap=gen==='住'?200:gen==='商'?320:null;
-      if(cap&&far>cap){src+=`；臨 ${W}m 路（未達 8m），容積率上限 ${cap}%（原 ${far}%；若巷道可連通 8m 計畫道路則不受限，請手改）`;far=cap;}
+    const RD=NT_REDUCE[d];
+    if(RD&&far!=null&&W>0&&W<8){
+      const resHit=gen==='住'&&(RD.res===true||(Array.isArray(RD.res)&&RD.res.includes(z)));
+      const urb240=resHit&&W>=6&&(gv('f-renew')||'urban')==='urban';
+      const cap=resHit?(urb240?240:200):(gen==='商'&&RD.com)?320:null;
+      if(cap&&far>cap){
+        src+=urb240?`；臨 ${W}m 路（6m 以上未達 8m）且採都更，住宅區容積率得調整為 240%（原 ${far}%；112.12.26 土管修正；現有巷道須可連通 8m 計畫道路且公用地役寬達 6m）`
+          :`；臨 ${W}m 路（未達 8m），容積率上限 ${cap}%（原 ${far}%；若巷道可連通 8m 計畫道路則不受限，請手改）`;
+        far=cap;}
     }
     return {far,bcr,src};
   }
@@ -1204,7 +1216,7 @@ function syncKP(src){
 }
 
 // 高度上限：列出各項限制，低者適用。台北市依重建方式（都更／危老／一般）＋分區絕對限高＋航空限高；
-// 新北市 1.5×(W+D)+6；其他 1.5×(W+D)；有填航空限高（建物可用高度）時一併比較。
+// 新北市、其他縣市：技規§164 H≦3.6×(W+D)（北市免適用）；有填航空限高（建物可用高度）時一併比較。
 function heightLimits(city,zone,W,D,renew){
   // 台北市（已查證）：都更＝都更自治條例§17 道路中心線5倍；危老＝土管§95-3 道路中心線5倍＋住一10.5／住二21m；
   // 一般＝土管高度比×(W＋D)＋住一、住二絕對限高。技規§164 的3.6×(W＋D)北市免適用（北市都發局109.08.14函）。
@@ -1219,8 +1231,9 @@ function heightLimits(city,zone,W,D,renew){
         law:renew==='danger'?'土管§95-3（量至道路中心線）':'都更自治條例§17（須經核准容積獎勵；量至道路中心線）'});
       const absT=renew==='danger'?ZONE_ABS_DANGER:ZONE_ABS;
       zs.forEach(z=>{const a=absT[z];if(a)L.push({k:`${z}絕對限高`,f:'',v:a,law:renew==='danger'?'土管§95-3':renew==='urban'?'土管§11-1（都更得循都市計畫程序放寬）':'土管§11-1'});});
-    }else if(city==='newtaipei')L.push({k:'新北',f:`1.5×(${fmt(W,1)}＋${fmt(D,1)})＋6`,v:1.5*(W+D)+6,law:''});
-    else L.push({k:'道路',f:`1.5×(${fmt(W,1)}＋${fmt(D,1)})`,v:1.5*(W+D),law:''});
+    }else if(city==='newtaipei')L.push({k:'技規§164',f:`3.6×(${fmt(W,1)}＋${fmt(D,1)})`,v:3.6*(W+D),
+      law:renew==='danger'?'技規§164（危老依新北施行細則§55-1得放寬陰影面積）':'技規§164（新北施行細則、各土管要點未另訂高度公式）'});
+    else L.push({k:'技規§164',f:`3.6×(${fmt(W,1)}＋${fmt(D,1)})`,v:3.6*(W+D),law:'技規§164（未查各縣市自治規定）'});
   }
   const air=gf('f-air');if(air>0)L.push({k:'航空限高',f:'',v:air});
   const ok=L.filter(x=>x.v>0);
@@ -1359,7 +1372,7 @@ function calcS1(){
     const zA=HL.L.find(x=>/絕對限高/.test(x.k));
     s('b-Hf',Hformula?HL.L[0].f+'＝'+fmt(Hformula,1)+'m':'—');
     s('b-Hab',zA?fmt(zA.v,1)+'m（'+zA.k.replace('絕對限高','')+'）':'無統一限制');
-    s('b-Hg',city==='taipei'?(RENEW_NAME[gv('f-renew')]||'都更')+'：'+(HL.L[0]?.law||''):'—（未查證，沿用原公式）');
+    s('b-Hg',(RENEW_NAME[gv('f-renew')]||'都更')+'：'+(HL.L[0]?.law||''));
     s('b-Hlim',Hlimit?fmt(Hlimit,1)+'m（'+HL.by.k+'）':'—');
     s('b-Hfl',hFloors?hFloors+'F':'—');
   }else{['b-Hf','b-Hg','b-Hab','b-Hlim','b-Hfl'].forEach(id=>s(id,'—'));}
@@ -1410,6 +1423,12 @@ function clearS1(){
 // 臺北市臨路面寬對容積率的限制：只以紅字提醒，面寬與適用容積率由使用者自行判斷（不自動改容積率）
 const TP_ZBASE={'住二之一':'住二','住二之二':'住二','住三之一':'住三','住三之二':'住三','住四之一':'住四'};
 function zoneWarnText(city,zone){
+  if(city==='newtaipei'){
+    const d=normDist(gv('f-dist')),out=[];
+    if(d==='淡水')out.push('⚠ 淡水：竹圍地區細部計畫另有「臨未達 8m 道路容積折減」（住宅區 200%、商業區 320%；採都更且臨 6m 以上未達 8m 者住宅區得 240%），基地若位於竹圍地區請自行調整容積率。');
+    if((d==='三重'||d==='新莊')&&/住/.test(zone))out.push(`⚠ ${d}：住宅區（特）容積率為 250%，基地若屬住宅區（特）請自行調整。`);
+    return out.join('<br/>');
+  }
   if(city!=='taipei')return '';
   const zs=[...new Set(zoneList(zone).map(z=>normZone(z)||z))],out=[];
   zs.forEach(z=>{
@@ -1438,7 +1457,8 @@ function updateUI1(){
     const abs=zoneList(zone).filter(z=>absT[z]).map(z=>`、${z}絕對限高 ${absT[z]}m`).join('');
     const tpRule=rn==='general'?'土管高度比（住1.5／商2／工1.8）×(W＋D)':rn==='danger'?'危老 5×(W/2＋D)（土管§95-3）':'都更 5×(W/2＋D)（都更自治條例§17）';
     const law=city==='taipei'?`<code>台北市・${RENEW_NAME[rn]}</code> ${tpRule}${abs}，另有航空限高者取低`
-      :city==='newtaipei'?`<code>新北市</code> H＝1.5×(W＋D)＋6`:`<code>其他</code> H＝1.5×(W＋D)`;
+      :city==='newtaipei'?`<code>新北市</code> 技規§164：H≦3.6×(W＋D)，另須符合陰影面積檢討（工具未算）${(gv('f-renew')||'urban')==='danger'?'；危老得放寬陰影面積（施行細則§55-1）':''}`
+      :`<code>其他</code> 技規§164：H≦3.6×(W＋D)（未查各縣市自治規定）`;
     const c=ST.hChk;
     if(!c||c.Hlimit==null||!c.floors){hb.innerHTML=law+(c&&c.Hlimit==null?'　（輸入道路寬度後顯示高度檢核）':'');}
     else{
@@ -2306,6 +2326,10 @@ function onZoneChange(){
 document.getElementById('f-zone').addEventListener('change',onZoneChange);
 document.getElementById('f-dist').addEventListener('change',()=>{if(gv('f-zone'))onZoneChange();});
 // 路寬改變：北市商業區、新北未達 8m 的容積上限要重算（只動自動帶入的容積率，手改過的不動）
+document.getElementById('f-renew').addEventListener('change',()=>{
+  const farEl=document.getElementById('f-far'),v=gv('f-zone');
+  if(gv('f-city')==='newtaipei'&&v&&!/[、,，\/]/.test(v)&&(farEl.classList.contains('auto')||farEl.value.trim()===''))onZoneChange();
+});
 document.getElementById('f-W').addEventListener('change',()=>{
   if(typeof g5Parcels!=='undefined'&&g5Parcels.length){g5Parcels.forEach(g5AutoRate);g5RenderParcels();calcG5();}
   const farEl=document.getElementById('f-far'),v=gv('f-zone');
