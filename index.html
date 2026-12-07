@@ -304,11 +304,15 @@ body{font-family:'Noto Sans TC',sans-serif;background:#fff;color:#1a1a1a;padding
 <div class="fx" id="law-box" style="margin-top:8px;"></div>
 <hr class="div"/>
 <p class="sec">樓高限制</p>
-<div class="g4">
+<div class="g3">
   <div class="fd"><label>面前道路寬度 W</label><input type="text" data-expr id="f-W" placeholder="例：12" min="0" step="0.5"/><div class="un">公尺（m）</div></div>
   <div class="fd"><label>退縮距離 D</label><input type="text" data-expr id="f-D" value="6" min="0" step="0.5"/><div class="un">公尺（無退縮填0）</div></div>
+  <div class="fd"><label>航空限高（選填）</label><input type="text" data-expr id="f-air" placeholder="空白＝不檢討"/><div class="un">公尺，建物可用高度（海拔標高請扣地面標高）<br/><a href="https://web-gis2000.caa.gov.tw/caaPublic/Taipei.aspx" target="_blank" rel="noopener">🔗 查詢民航局限建高度</a></div></div>
+</div>
+<div class="g3" style="margin-top:10px;">
   <div class="fd"><label>1樓層高 h₁</label><input type="text" data-expr id="f-h1" value="4.0" min="2.5" max="8" step="0.1"/><div class="un">公尺（預設4.0m）</div></div>
   <div class="fd"><label>標準層高 hₛ</label><input type="text" data-expr id="f-hs" value="3.2" min="2.5" max="6" step="0.1"/><div class="un">公尺（預設3.2m）</div></div>
+  <div class="fd"><label>屋突計入高度</label><select id="f-roofh"><option value="0" selected>不計（0m）</option><option value="6">6m</option><option value="9">9m</option></select><div class="un">計入時，可用高度扣除屋突後再換算樓層</div></div>
 </div>
 <div class="fx" id="hfb" style="margin-top:8px;"></div>
 <hr class="div"/>
@@ -360,9 +364,11 @@ body{font-family:'Noto Sans TC',sans-serif;background:#fff;color:#1a1a1a;padding
   <div class="brow" style="margin-top:8px;"><span class="bl">最大建築面積（基地×建蔽）</span><span class="bv" id="b-maxb">—</span></div>
   <div class="brow"><span class="bl">容積推算樓層</span><span class="bv-g" id="b-ffl">—</span></div>
   <div class="brow"><span class="bl">高度公式<span class="tag tg-b" id="b-ctag">—</span></span><span class="bv-b" id="b-Hf">—</span></div>
+  <div class="brow"><span class="bl">一般高度 3.6×(W＋D)</span><span class="bv-b" id="b-Hg">—</span></div>
   <div class="brow"><span class="bl">分區絕對限高</span><span class="bv" id="b-Hab">—</span></div>
+  <div class="brow"><span class="bl">航空限高</span><span class="bv" id="b-Hair">—</span></div>
   <div class="brow"><span class="bl">採用高度上限</span><span class="bv-b" id="b-Hlim">—</span></div>
-  <div class="brow"><span class="bl">高度限制樓層</span><span class="bv-b" id="b-Hfl">—</span></div>
+  <div class="brow"><span class="bl">高度限制樓層（扣屋突後）</span><span class="bv-b" id="b-Hfl">—</span></div>
   <div class="brow" style="border-top:1px solid #ddd;padding-top:8px;margin-top:4px;"><span class="bl" style="font-weight:600;color:#111;">最終樓層數</span><span class="bv-g" style="font-size:14px;" id="b-ffl2">—</span></div>
   <div class="brow" style="margin-top:8px;"><span class="bl">地下室單層面積<span class="tag tg-b">地下室</span></span><span class="bv-b" id="b-b1">—</span></div>
   <div class="brow"><span class="bl">法定汽車位<span class="tag tg-b">汽車</span></span><span class="bv-b" id="b-carl">—</span></div>
@@ -1183,14 +1189,24 @@ function syncKP(src){
   calcS1();
 }
 
-function getH(city,zone,W,D){
-  if(isNaN(W))return null;
-  let H;
-  if(city==='taipei'){H=5*(W/2+D);const a=ZONE_ABS[zone];if(a)H=Math.min(H,a);}
-  else if(city==='newtaipei'){H=1.5*(W+D)+6;}
-  else{H=1.5*(W+D);}
-  return H>0?H:null;
+// 高度上限：列出各項限制，低者適用。台北市：都更 5×(W/2+D)、一般 3.6×(W+D)、分區絕對限高；
+// 新北市 1.5×(W+D)+6；其他 1.5×(W+D)；有填航空限高（建物可用高度）時一併比較。
+function heightLimits(city,zone,W,D){
+  const L=[];
+  if(!isNaN(W)){
+    if(city==='taipei'){
+      L.push({k:'都更',f:`5×(${fmt(W,1)}÷2＋${fmt(D,1)})`,v:5*(W/2+D)});
+      L.push({k:'一般',f:`3.6×(${fmt(W,1)}＋${fmt(D,1)})`,v:3.6*(W+D)});
+      const a=ZONE_ABS[zone];if(a)L.push({k:`${zone}絕對限高`,f:'',v:a});
+    }else if(city==='newtaipei')L.push({k:'新北',f:`1.5×(${fmt(W,1)}＋${fmt(D,1)})＋6`,v:1.5*(W+D)+6});
+    else L.push({k:'道路',f:`1.5×(${fmt(W,1)}＋${fmt(D,1)})`,v:1.5*(W+D)});
+  }
+  const air=gf('f-air');if(air>0)L.push({k:'航空限高',f:'',v:air});
+  const ok=L.filter(x=>x.v>0);
+  const H=ok.length?Math.min(...ok.map(x=>x.v)):null;
+  return{L:ok,H,by:H!=null?ok.find(x=>x.v===H):null};
 }
+function getH(city,zone,W,D){return heightLimits(city,zone,W,D).H;}
 function hToFloors(H,h1,hs){if(!H||H<=0)return null;return H<=h1?1:1+Math.floor((H-h1)/hs);}
 
 function calcS1(){
@@ -1260,9 +1276,9 @@ function calcS1(){
 
   // 樓層：以地上層面積/（基地×建蔽）為基，取ceil，再受高度限制；有手動樓層數時直接採用
   const farFloat=maxBM2>0?aboveGroundM2/maxBM2:null,farInt=farFloat?Math.ceil(farFloat):null;
-  const Hlimit=!isNaN(W)?getH(city,zone,W,D):null;
+  const HL=heightLimits(city,zone,W,D),Hlimit=HL.H,roofH=parseFloat(gv('f-roofh'))||0;
   const Hformula=!isNaN(W)?(city==='taipei'?5*(W/2+D):city==='newtaipei'?1.5*(W+D)+6:1.5*(W+D)):null;
-  const hFloors=Hlimit?hToFloors(Hlimit,h1,hs):null;
+  const hFloors=Hlimit?hToFloors(Hlimit-roofH,h1,hs):null;
   let finalFloors=farInt,hLimited=false;
   if(floorsOvr!=null){finalFloors=Math.round(floorsOvr);}
   else if(hFloors&&farInt&&hFloors<farInt){finalFloors=hFloors;hLimited=true;}
@@ -1279,6 +1295,8 @@ function calcS1(){
   ST.aboveGroundM2=aboveGroundM2;
   ST.totalCar=totalCar;ST.mechCar=mechCar;ST.planarCar=planarCar;ST.legalMoto=totalMoto;ST.finalFloors=finalFloors||0;
   ST.city=city;ST.zone=zone;ST.bFloors=bFloors;ST.b1M2=b1M2;
+  const projH=finalFloors>0?h1+(finalFloors-1)*hs+roofH:null;
+  ST.hChk={HL,Hlimit,roofH,h1,hs,floors:finalFloors||0,projH,ok:projH!=null&&Hlimit!=null?projH<=Hlimit+1e-9:null};
   ST.far=far;ST.xfrR=xfrR;ST.bonR=bonR;ST.K=(saleM2&&totalM2)?saleM2/totalM2:0;
   ST.P=P||0; // 公設比
   // 現有建物面積同步
@@ -1296,7 +1314,7 @@ function calcS1(){
   s('r-base',ping(baseM2));s('r-base-s',bFloors+'層　'+m2s(baseM2));
   s('r-grand',ping(grandM2));s('r-grand-s',`地上${ping(aboveGroundM2)} + 地下${ping(baseM2)}`);
   s('r-floors',finalFloors?finalFloors+'F':'—');s('r-floors-s',floorsOvr!=null?'手動輸入'+(hOver?'（⚠ 超過高度限制樓層）':''):hLimited?'⚠ 高度為限制因素':'容積為限制因素');
-  s('r-hfloors',hFloors?hFloors+'F':'—');s('r-hfloors-s',Hlimit?`H=${fmt(Hlimit,1)}m → ${hFloors}F`:'未輸入道路寬度');
+  s('r-hfloors',hFloors?hFloors+'F':'—');s('r-hfloors-s',Hlimit?`H=${fmt(Hlimit,1)}m${roofH?`−屋突${roofH}m`:''} → ${hFloors}F`:'未輸入道路寬度');
   const carMix=mechCar>0?`平面${planarCar}＋機械${mechCar}；`:'';
   s('r-car',totalCar+'位');s('r-car-s',carMix+(planCar!=null?`設置（法定${legalCar}）`:`法定${legalCar}＋自設${selfCar}`));
   s('r-moto',totalMoto+'位');s('r-moto-s',motoSet!=null?`設置（法定${legalMoto}）`:`法定（容積+戶數取大）`);
@@ -1320,9 +1338,11 @@ function calcS1(){
     const zA=city==='taipei'&&zone&&ZONE_ABS[zone]?ZONE_ABS[zone]:null;
     s('b-Hf',Hformula?fmt(Hformula,1)+'m':'—');
     s('b-Hab',zA?zA+'m（'+zone+'）':'無統一限制');
-    s('b-Hlim',Hlimit?fmt(Hlimit,1)+'m':'—');
+    s('b-Hg',city==='taipei'?fmt(3.6*(W+D),1)+'m':'—（台北市適用）');
+    s('b-Hlim',Hlimit?fmt(Hlimit,1)+'m（'+HL.by.k+'）':'—');
     s('b-Hfl',hFloors?hFloors+'F':'—');
-  }else{['b-Hf','b-Hab','b-Hlim','b-Hfl'].forEach(id=>s(id,'—'));}
+  }else{['b-Hf','b-Hg','b-Hab','b-Hlim','b-Hfl'].forEach(id=>s(id,'—'));}
+  s('b-Hair',gf('f-air')>0?fmt(gf('f-air'),1)+'m':'未填');
   s('b-ffl2',finalFloors?finalFloors+'F'+(hLimited?' (⚠ 高度限制)':''):'—');
   s('b-b1',ping(b1M2)+' ('+m2s(b1M2)+')');
   s('b-carl',legalCar+'位');s('b-motol',legalMoto+'位');
@@ -1362,7 +1382,7 @@ function calcS1(){
 }
 
 function clearS1(){
-  ST.aM2=0;ST.salePing=0;ST.grandM2=0;ST.totalCar=0;ST.finalFloors=0;
+  ST.aM2=0;ST.salePing=0;ST.grandM2=0;ST.totalCar=0;ST.finalFloors=0;ST.hChk=null;
   ['r-total','r-total-s','r-gross','r-gross-s','r-base','r-base-s','r-grand','r-grand-s','r-floors','r-floors-s','r-hfloors','r-hfloors-s','r-car','r-car-s','r-moto','r-moto-s'].forEach(id=>s(id,'—'));
   ['bar-legal','bar-bonus','bar-xfer','bar-bal','bar-com','bar-base'].forEach(id=>pw(id,0));
 }
@@ -1380,10 +1400,21 @@ function updateUI1(){
   }else if(lb)lb.innerHTML=`${CAR_LAW[city].txt}　｜　${MOTO_LAW[city].txt}`;
   const hb=document.getElementById('hfb');
   if(hb){
-    const abs=city==='taipei'&&zone&&ZONE_ABS[zone]?`，${zone}絕對限高<strong>${ZONE_ABS[zone]}m</strong>`:'';
-    if(city==='taipei')hb.innerHTML=`<code>台北市</code> H = 5 × (W/2 + D)${abs}`;
-    else if(city==='newtaipei')hb.innerHTML=`<code>新北市</code> H = 1.5 × (W + D) + 6`;
-    else hb.innerHTML=`<code>其他</code> H = 1.5 × (W + D)`;
+    const abs=city==='taipei'&&zone&&ZONE_ABS[zone]?`、${zone}絕對限高 ${ZONE_ABS[zone]}m`:'';
+    const law=city==='taipei'?`<code>台北市</code> 都更 5×(W/2＋D)、一般 3.6×(W＋D)${abs}，低者適用`
+      :city==='newtaipei'?`<code>新北市</code> H＝1.5×(W＋D)＋6`:`<code>其他</code> H＝1.5×(W＋D)`;
+    const c=ST.hChk;
+    if(!c||c.Hlimit==null||!c.floors){hb.innerHTML=law+(c&&c.Hlimit==null?'　（輸入道路寬度後顯示高度檢核）':'');}
+    else{
+      const items=c.HL.L.map(x=>`${x.k}${x.f?' '+x.f:''}＝${fmt(x.v,1)}m`).join('；');
+      const roof=c.roofH?`＋屋突 ${c.roofH}`:'＋屋突 0';
+      const diff=c.Hlimit-c.projH;
+      const res=c.ok?`<strong style="color:#0F6E56;">✅ 符合</strong>（尚餘 ${fmt(diff,1)}m）`
+        :`<strong style="color:#C0392B;">✗ 不符</strong>（超過 ${fmt(-diff,1)}m）`;
+      hb.innerHTML=`<strong>高度上限</strong>　${items} → 採 <strong>${fmt(c.Hlimit,1)}m</strong><br/>`
+        +`<strong>本案預計高度</strong>　${fmt(c.h1,1)}＋(${c.floors}−1)×${fmt(c.hs,1)}${roof}＝<strong>${fmt(c.projH,1)}m</strong><br/>`
+        +`<strong>檢核</strong>　${fmt(c.projH,1)} ${c.ok?'≤':'＞'} ${fmt(c.Hlimit,1)} → ${res}`;
+    }
   }
 }
 
@@ -2242,7 +2273,7 @@ document.getElementById('f-W').addEventListener('change',()=>{
   document.getElementById(id)?.addEventListener('input',function(){this.classList.remove('auto');});
 });
 document.getElementById('f-city').addEventListener('change',function(){if(gv('f-zone'))onZoneChange();else{updateUI1();calcS1();}});
-['f-area','f-exist','f-far','f-bcr','f-bonus','f-transfer','f-units','f-parksize','f-motosize','f-excavate','f-W','f-D','f-h1','f-hs','f-ann','f-lp','f-mkt','f-puse','f-comm-m2','f-comm-cls','f-unitmin','f-abv-mult','f-floors-ovr','f-bfl-ovr','f-car-set','f-moto-set','f-mech-n','f-mech-size','f-mech-legal'].forEach(id=>{
+['f-area','f-exist','f-far','f-bcr','f-bonus','f-transfer','f-units','f-parksize','f-motosize','f-excavate','f-W','f-D','f-air','f-roofh','f-h1','f-hs','f-ann','f-lp','f-mkt','f-puse','f-comm-m2','f-comm-cls','f-unitmin','f-abv-mult','f-floors-ovr','f-bfl-ovr','f-car-set','f-moto-set','f-mech-n','f-mech-size','f-mech-legal'].forEach(id=>{
   const el=document.getElementById(id);if(el)el.addEventListener('change',calcS1);
 });
 
@@ -2366,7 +2397,7 @@ const ALL_FIELD_IDS=[
   'f-K','f-P','f-B',
   'f-units','f-parksize','f-motosize','f-excavate',
   'f-puse','f-comm-m2','f-comm-cls',
-  'f-W','f-D','f-h1','f-hs',
+  'f-W','f-D','f-air','f-roofh','f-h1','f-hs',
   'f-ann','f-lp','f-mkt',
   'f-abv-mult','f-floors-ovr','f-bfl-ovr','f-car-set','f-moto-set',
   'f-mech-n','f-mech-size',
@@ -2477,7 +2508,7 @@ function loadProject(input){
       // 舊版專案檔缺少的新欄位：補預設值（租金補貼由舊「月租補貼費率(萬)」換算為住家單價(元)）
       const inp=data.inputs,setIf=(id,v)=>{if(inp[id]===undefined){const e=document.getElementById(id);if(e){if(e.type==='checkbox')e.checked=!!v;else e.value=v;}}};
       const oldRent=parseFloat(inp['ub-rent']),oldEv=inp['ub-evict']!==undefined?inp['ub-evict']:'5';
-      setIf('f-mech-n','0');setIf('f-mech-size','6');setIf('f-mech-legal',false);
+      setIf('f-mech-n','0');setIf('f-mech-size','6');setIf('f-air','');setIf('f-roofh','0');setIf('f-mech-legal',false);
       setIf('s2-mprice','200');setIf('s2-tax-mode','vat');
       setIf('ub-rent-shop-a','0');setIf('ub-rent-shop','0');setIf('ub-rent-off-a','0');setIf('ub-rent-off','0');
       setIf('ub-rent-home',isFinite(oldRent)?String(Math.round(oldRent*10000)):'1000');setIf('ub-rent-months','');
