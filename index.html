@@ -505,13 +505,13 @@ body{font-family:'Noto Sans TC',sans-serif;background:#fff;color:#1a1a1a;padding
     <div class="g3" style="margin-bottom:6px;">
       <div class="fd"><label>土融利率</label><input type="text" data-expr id="sl-sir" value="3.5" min="0" max="20" step="0.1"/><div class="un">%／年</div></div>
       <div class="fd"><label>土融可貸成數</label><input type="text" data-expr id="sl-sltv" value="70" min="0" max="100" step="5"/><div class="un">%（預設70%）</div></div>
-      <div class="fd"><label>土融期間</label><input type="text" data-expr id="sl-sp" value="2" min="0" max="10" step="0.5"/><div class="un">年（全期計息，不×1/2）</div></div>
+      <div class="fd"><label>土融期間</label><input type="text" data-expr id="sl-sp" value="" placeholder="自動" min="0" max="10" step="0.5"/><div class="un" id="sl-sp-hint">年（空白＝建融期間＋0.5年；全期計息，不×1/2）</div></div>
     </div>
     <div style="font-size:11px;font-weight:600;color:#378ADD;margin-bottom:8px;letter-spacing:.05em;">建築融資（基數：建造成本＋建築師費＋管理基金）</div>
     <div class="g3">
       <div class="fd"><label>建融利率</label><input type="text" data-expr id="sl-bir" value="3.5" min="0" max="20" step="0.1"/><div class="un">%／年</div></div>
       <div class="fd"><label>建融可貸成數</label><input type="text" data-expr id="sl-bltv" value="50" min="0" max="100" step="5"/><div class="un">%（預設50%）</div></div>
-      <div class="fd"><label>建融期間</label><input type="text" data-expr id="sl-bp" value="2" min="0" max="10" step="0.5"/><div class="un">年（利息×1/2，以平均動撥50%計）</div></div>
+      <div class="fd"><label>建融期間</label><input type="text" data-expr id="sl-bp" value="" placeholder="自動" min="0" max="10" step="0.5"/><div class="un" id="sl-bp-hint">年（空白＝工期÷12；利息×1/2，以平均動撥50%計）</div></div>
     </div>
   </div>
   <!-- 購地相關費用 -->
@@ -576,13 +576,13 @@ body{font-family:'Noto Sans TC',sans-serif;background:#fff;color:#1a1a1a;padding
     <div class="g3" style="margin-bottom:6px;">
       <div class="fd"><label>土融利率</label><input type="text" data-expr id="ub-sir" value="3.5" min="0" max="20" step="0.1"/><div class="un">%／年</div></div>
       <div class="fd"><label>土融可貸成數</label><input type="text" data-expr id="ub-sltv" value="70" min="0" max="100" step="5"/><div class="un">%（預設70%）</div></div>
-      <div class="fd"><label>土融期間</label><input type="text" data-expr id="ub-sp" value="2" min="0" max="10" step="0.5"/><div class="un">年（全期計息，不×1/2）</div></div>
+      <div class="fd"><label>土融期間</label><input type="text" data-expr id="ub-sp" value="" placeholder="自動" min="0" max="10" step="0.5"/><div class="un" id="ub-sp-hint">年（空白＝建融期間＋0.5年；全期計息，不×1/2）</div></div>
     </div>
     <div style="font-size:11px;font-weight:600;color:#378ADD;margin-bottom:8px;letter-spacing:.05em;">建築融資（基數：建造成本＋建築師費＋管理基金）</div>
     <div class="g3">
       <div class="fd"><label>建融利率</label><input type="text" data-expr id="ub-bir" value="3.5" min="0" max="20" step="0.1"/><div class="un">%／年</div></div>
       <div class="fd"><label>建融可貸成數</label><input type="text" data-expr id="ub-bltv" value="50" min="0" max="100" step="5"/><div class="un">%（預設50%）</div></div>
-      <div class="fd"><label>建融期間</label><input type="text" data-expr id="ub-bp" value="2" min="0" max="10" step="0.5"/><div class="un">年（利息×1/2，以平均動撥50%計）</div></div>
+      <div class="fd"><label>建融期間</label><input type="text" data-expr id="ub-bp" value="" placeholder="自動" min="0" max="10" step="0.5"/><div class="un" id="ub-bp-hint">年（空白＝工期÷12；利息×1/2，以平均動撥50%計）</div></div>
     </div>
   </div>
   <!-- 公有土地 -->
@@ -646,7 +646,7 @@ body{font-family:'Noto Sans TC',sans-serif;background:#fff;color:#1a1a1a;padding
     <div class="g3">
       <div class="fd"><label>建融利率</label><input type="text" data-expr id="cm-bir" value="3.5" min="0" max="20" step="0.1"/><div class="un">%／年</div></div>
       <div class="fd"><label>建融可貸成數</label><input type="text" data-expr id="cm-bltv" value="50" min="0" max="100" step="5"/><div class="un">%（預設50%）</div></div>
-      <div class="fd"><label>建融期間</label><input type="text" data-expr id="cm-bp" value="2" min="0" max="10" step="0.5"/><div class="un">年（利息×1/2，以平均動撥50%計）</div></div>
+      <div class="fd"><label>建融期間</label><input type="text" data-expr id="cm-bp" value="" placeholder="自動" min="0" max="10" step="0.5"/><div class="un" id="cm-bp-hint">年（空白＝工期÷12；利息×1/2，以平均動撥50%計）</div></div>
     </div>
   </div>
   <!-- 委託與舊建物 -->
@@ -928,6 +928,38 @@ const s=(id,v)=>{const e=document.getElementById(id);if(e)e.textContent=v;};
 const pw=(id,w)=>{const e=document.getElementById(id);if(e)e.style.width=Math.max(0,Math.min(100,w||0))+'%';};
 const gv=id=>{const e=document.getElementById(id);return e?e.value:'';};
 const gf=id=>parseFloat(String(document.getElementById(id)?.value??'').replace(/[,，\s]/g,''))||0; // 容許千分位
+// 工期（月）：北市建管自治條例§12，地下每層4個月＋地上每層3個月（屋突不計）。
+// 層數取第①頁規模；第⑤頁有填層數或「預估實際工期」時以⑤頁為準。
+function buildMonths(){
+  const n=id=>{const v=parseFloat(document.getElementById(id)?.value);return isNaN(v)?null:v;};
+  const up=n('g5-fl-up')??(ST.finalFloors||0),down=n('g5-fl-down')??(ST.bFloors||0);
+  const legal=down*4+up*3,ovr=n('g5-build');
+  return{up,down,legal,build:ovr??legal,fromG5:ovr!=null};
+}
+// 融資期間（年）：欄位有填以填寫為準；空白＝預設值——建融＝工期÷12，土融＝建融期間＋0.5年。
+// 規模尚未算出（工期0）時沿用舊預設 2 年。
+function periodYears(id){
+  const raw=String(document.getElementById(id)?.value??'').replace(/[,，\s]/g,'');
+  if(raw!==''){const v=parseFloat(raw);if(isFinite(v))return v;}
+  return periodAuto(id);
+}
+function periodAuto(id){
+  if(/-sp$/.test(id))return periodYears(id.replace(/-sp$/,'-bp'))+0.5;
+  const m=buildMonths().build;
+  return m>0?m/12:2;
+}
+// 第②頁融資期間欄位的預設值提示
+function updPeriodHints(){
+  const B=buildMonths();
+  const src=B.fromG5?`⑤頁預估工期${fmt(B.build,0)}個月÷12`:`工期${fmt(B.build,0)}個月÷12（地下${B.down}層×4＋地上${B.up}層×3）`;
+  ['sl','ub','cm'].forEach(p=>{
+    const e=document.getElementById(p+'-bp');if(e)e.placeholder='自動 '+fmt(periodAuto(p+'-bp'),2);
+    const h=document.getElementById(p+'-bp-hint');if(h)h.textContent=`年（空白＝${src}；利息×1/2，以平均動撥50%計）`;
+  });
+  ['sl','ub'].forEach(p=>{
+    const e=document.getElementById(p+'-sp');if(e)e.placeholder='自動 '+fmt(periodAuto(p+'-sp'),2);
+  });
+}
 // ③頁談判讓步（坪、車位、現金萬）；③頁尚未開啟時沿用 NEG 暫存值（專案檔亦存此值）
 let NEG={ping:'',car:'',cash:''};
 function negVals(){
@@ -941,7 +973,7 @@ function subsidyVals(p){
   const shopA=gf('ub-rent-shop-a'),offA=gf('ub-rent-off-a'),homeA=Math.max(0,oldP-shopA-offA);
   const shopP=gf('ub-rent-shop'),offP=gf('ub-rent-off'),homeP=gf('ub-rent-home');       // 元/坪/月
   const mv=parseFloat(String(document.getElementById('ub-rent-months')?.value??'').replace(/[,，\s]/g,''));
-  const monthsAuto=gf('ub-bp')*12,months=isFinite(mv)&&mv>0?mv:monthsAuto;
+  const monthsAuto=periodYears('ub-bp')*12,months=isFinite(mv)&&mv>0?mv:monthsAuto;
   const rentShopY=shopA*shopP*months*p,rentOffY=offA*offP*months*p,rentHomeY=homeA*homeP*months*p;
   const evShopN=gf('ub-ev-shop-n'),evOffN=gf('ub-ev-off-n'),evHomeN=gf('ub-units');
   const evShop=gf('ub-ev-shop'),evOff=gf('ub-ev-off'),evHome=gf('ub-evict');           // 萬/戶
@@ -1452,6 +1484,7 @@ function feeUnitChange(id){
 // STEP 2: MAIN CALCULATION
 // ══════════════════════════════════════════════════════════════════
 function calcS2(){
+  updPeriodHints();
   if(!checkPct())return;
   const pSelf=gf('s2-pself')/100,pUrb=gf('s2-purb')/100,pComm=gf('s2-pcomm')/100;
   if(pSelf+pUrb+pComm<0.99)return;
@@ -1550,7 +1583,7 @@ function calcS2(){
     const brokerR2=gf('sl-broker')/100,ltaxR=gf('sl-ltax')/100,dtaxR=gf('sl-dtax')/100;
     const soilIR=gf('sl-sir')/100||0.035,buildIR=gf('sl-bir')/100||0.035;
     const soilLTV=gf('sl-sltv')/100||0.7,buildLTV=gf('sl-bltv')/100||0.5;
-    const soilPeriod=gf('sl-sp'),buildPeriod=gf('sl-bp');
+    const soilPeriod=periodYears('sl-sp'),buildPeriod=periodYears('sl-bp');
 
     const landCost=landPerPing*c.aP;             // 元
     const brokerFee=landCost*brokerR2;
@@ -1584,7 +1617,7 @@ function calcS2(){
   if(pUrb>0){
     const c=computeCommon(pUrb);
     const brokerY=gf('ub-broker')*WAN;           // 萬元→元
-    const buildPeriod=gf('ub-bp'),soilPeriod=gf('ub-sp');
+    const buildPeriod=periodYears('ub-bp'),soilPeriod=periodYears('ub-sp');
     // 補貼（均依都更合建基地比例分攤）
     const sub=subsidyVals(pUrb);
     const evictComp=sub.evictY,rentSub=sub.rentY,roofSub=sub.roofY;
@@ -1666,7 +1699,7 @@ function calcS2(){
     const constPerPing=gf('cm-const')*WAN;        // 萬/坪→元/坪
     const oldPricePerPing=gf('cm-oldprice')*WAN;  // 萬/坪→元/坪
     const oldFloorPing=gf('cm-oldfloor');
-    const buildPeriod=gf('cm-bp');
+    const buildPeriod=periodYears('cm-bp');
     const buildIR=gf('cm-bir')/100||0.035;
     const buildLTV=gf('cm-bltv')/100||0.5;
 
@@ -1800,12 +1833,12 @@ function displayS2(res,blendedROE,blendedROA,totalRev,totalCost,totalProfit){
       r=>feeDesc('sl-trust',r.aP),r=>feeDesc('ub-trust',r.aP),r=>feeDesc('cm-trust',r.aP)],
     ['融資利息'],
     ['　土融利息',r=>r.soilInt,r=>r.soilInt,null,
-      r=>`基數${fmtW(r.soilBase,0)}×${r._sl_sltv}%×${r._sl_sir}%×${r._sl_sp}年`,
-      r=>`基數${fmtW(r.soilBase,0)}×${r._ub_sltv}%×${r._ub_sir}%×${r._ub_sp}年`,null],
+      r=>`基數${fmtW(r.soilBase,0)}×${r._sl_sltv}%×${r._sl_sir}%×${fmt(r._sl_sp,2)}年`,
+      r=>`基數${fmtW(r.soilBase,0)}×${r._ub_sltv}%×${r._ub_sir}%×${fmt(r._ub_sp,2)}年`,null],
     ['　建融利息',r=>r.buildInt,r=>r.buildInt,r=>r.buildInt,
-      r=>`基數${fmtW(r.buildBase,0)}×${r._sl_bltv}%×${r._sl_bir}%×${r._sl_bp}年×50%`,
-      r=>`基數${fmtW(r.buildBase,0)}×${r._ub_bltv}%×${r._ub_bir}%×${r._ub_bp}年×50%`,
-      r=>`基數${fmtW(r.buildBase,0)}×${r._cm_bltv}%×${r._cm_bir}%×${r._cm_bp}年×50%`],
+      r=>`基數${fmtW(r.buildBase,0)}×${r._sl_bltv}%×${r._sl_bir}%×${fmt(r._sl_bp,2)}年×50%`,
+      r=>`基數${fmtW(r.buildBase,0)}×${r._ub_bltv}%×${r._ub_bir}%×${fmt(r._ub_bp,2)}年×50%`,
+      r=>`基數${fmtW(r.buildBase,0)}×${r._cm_bltv}%×${r._cm_bir}%×${fmt(r._cm_bp,2)}年×50%`],
     ['稅費'],
     ['　自售營業稅（房屋部分）',r=>r.vatY,r=>r.vatY,r=>r.vatY,
       r=>`自售${fmtW(r.vatSaleBase,0)} × 房屋${gf('s2-house')}% ÷ (1＋${gf('s2-vat')}%) × ${gf('s2-vat')}%`,
@@ -2323,7 +2356,7 @@ updateUI1();syncKP('K');checkPct(); // syncKP 會由預設 K 推出 P 並呼叫 
 // ══════════════════════════════════════════════════════════════════
 // SAVE / LOAD PROJECT
 // ══════════════════════════════════════════════════════════════════
-const SAVE_VERSION='1.2';
+const SAVE_VERSION='1.3';
 
 // All input/select IDs to persist
 const ALL_FIELD_IDS=[
@@ -2450,6 +2483,10 @@ function loadProject(input){
       setIf('ub-rent-home',isFinite(oldRent)?String(Math.round(oldRent*10000)):'1000');setIf('ub-rent-months','');
       setIf('ub-ev-shop-n','0');setIf('ub-ev-shop',oldEv);setIf('ub-ev-off-n','0');setIf('ub-ev-off',oldEv);
       setIf('ub-roof-a','');setIf('ub-roof-p','3');
+      // 融資期間舊預設固定 2 年，改為空白＝依工期自動（v1.3 起）
+      if(!(parseFloat(data.version)>=1.3))['sl-sp','sl-bp','ub-sp','ub-bp','cm-bp'].forEach(id=>{
+        if(String(inp[id]??'').trim()==='2'){const e=document.getElementById(id);if(e)e.value='';}
+      });
       // 舊專案沒有顧問費／信託費欄位：補預設（顧問費 1、信託費 0.5 萬/坪）
       FEE_IDS.forEach(id=>{
         setIf(id,FEE_DEF[id.split('-')[1]]);setIf(id+'-u','ping');
@@ -3053,7 +3090,7 @@ function g5Import(d){
 }
 G5_FIELDS.concat(G5_CHECKS).forEach(id=>{
   const e=document.getElementById(id);
-  if(e)e.addEventListener('change',()=>{if(id==='g5-green-law')g5GreenLawTouched=true;calcG5();if(document.getElementById('s2-use-g5')?.checked)calcS2();});
+  if(e)e.addEventListener('change',()=>{if(id==='g5-green-law')g5GreenLawTouched=true;calcG5();if(document.getElementById('s2-use-g5')?.checked||['g5-fl-up','g5-fl-down','g5-build'].includes(id))calcS2();});
 });
 g5RenderParcels();g5RenderScen();calcG5();
 
