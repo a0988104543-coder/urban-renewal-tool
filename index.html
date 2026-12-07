@@ -668,11 +668,11 @@ body{font-family:'Noto Sans TC',sans-serif;background:#fff;color:#1a1a1a;padding
 
 <!-- Summary cards -->
 <div class="g4" style="margin-bottom:12px;" id="s2-summary-cards">
-  <div class="hi teal"><p class="ml">整案總銷售額</p><p class="mv" id="s2-total-rev">—</p><p class="ms">萬元</p></div>
+  <div class="hi teal"><p class="ml">整案總銷售額</p><p class="mv" id="s2-total-rev">—</p><p class="ms" id="s2-total-rev-note">萬元</p></div>
   <div class="hi amber"><p class="ml">建商整案成本</p><p class="mv" id="s2-total-cost">—</p><p class="ms">萬元</p></div>
-  <div class="hi blue"><p class="ml">建商整案毛利</p><p class="mv" id="s2-total-profit">—</p><p class="ms">萬元</p></div>
-  <div class="hi green2"><p class="ml">建商整案 ROE</p><p class="mv" id="s2-total-roe">—</p><p class="ms">毛利÷自有資金</p></div>
-  <div class="hi purple"><p class="ml">建商整案 ROA</p><p class="mv" id="s2-total-roa">—</p><p class="ms">毛利÷總成本</p></div>
+  <div class="hi blue"><p class="ml">建商整案毛利</p><p class="mv" id="s2-total-profit">—</p><p class="ms" id="s2-total-profit-note">萬元</p></div>
+  <div class="hi green2"><p class="ml">建商整案 ROE</p><p class="mv" id="s2-total-roe">—</p><p class="ms" id="s2-total-roe-note">毛利÷自有資金</p></div>
+  <div class="hi purple"><p class="ml">建商整案 ROA</p><p class="mv" id="s2-total-roa">—</p><p class="ms" id="s2-total-roa-note">毛利÷總成本</p></div>
 </div>
 
 <!-- Mode result table -->
@@ -1701,10 +1701,21 @@ function calcS2(){
   if(res.self){totalBuilderNet+=res.self.netProfit;totalBuilderEquity+=res.self.equity;totalBuilderRev+=res.self.salesRev;totalBuilderCost+=res.self.totalCost;}
   if(res.urban){totalBuilderNet+=res.urban.netProfit;totalBuilderEquity+=res.urban.equity;totalBuilderRev+=res.urban.builderRev;totalBuilderCost+=res.urban.totalCost;}
   if(res.comm){totalBuilderNet+=res.comm.commFee;totalBuilderRev+=res.comm.commFee;}
+  // 談判讓步（只發生在都更合建）：整案結論一律以談判後為準，談判前另存供對照
+  const negGoodsY=res.urban?(NEGV.ping*pPing+NEGV.car*pCar)*WAN:0;   // 讓出坪＋車位市值（元）
+  const negCashY=res.urban?NEGV.cash*WAN:0;                          // 支付現金（元）
+  const negY=negGoodsY+negCashY;
+  const hasNeg=negY>0;
+  const preNet=totalBuilderNet,preRev=totalBuilderRev;
+  totalBuilderNet-=negY;
+  totalBuilderRev-=negGoodsY;
+  const blendedROEPre=totalBuilderEquity>0?preNet/totalBuilderEquity:null;
+  const blendedROAPre=totalBuilderCost>0?preNet/totalBuilderCost:null;
   const blendedROE=totalBuilderEquity>0?totalBuilderNet/totalBuilderEquity:null;
   const blendedROA=totalBuilderCost>0?totalBuilderNet/totalBuilderCost:null;
 
-  ST.s2={res,pSelf,pUrb,pComm,pPing,pCar,blendedROE,blendedROA,totalBuilderNet,totalBuilderEquity,totalBuilderRev,totalBuilderCost};
+  ST.s2={res,pSelf,pUrb,pComm,pPing,pCar,blendedROE,blendedROA,totalBuilderNet,totalBuilderEquity,totalBuilderRev,totalBuilderCost,
+    hasNeg,negY,negGoodsY,negCashY,blendedROEPre,blendedROAPre,totalBuilderNetPre:preNet,totalBuilderRevPre:preRev};
   displayS2(res,blendedROE,blendedROA,totalBuilderRev,totalBuilderCost,totalBuilderNet);
 }
 
@@ -1717,6 +1728,12 @@ function displayS2(res,blendedROE,blendedROA,totalRev,totalCost,totalProfit){
   s('s2-total-profit',res?fmtW(totalProfit,0):'—');
   s('s2-total-roe',blendedROE!=null?fmt(blendedROE*100,1)+'%':'—');
   s('s2-total-roa',blendedROA!=null?fmt(blendedROA*100,1)+'%':'—');
+  const N=ST.s2&&ST.s2.hasNeg?ST.s2:null;   // 有談判讓步時，註明為談判後並附談判前數字
+  const pct=v=>v!=null?fmt(v*100,1)+'%':'—';
+  s('s2-total-rev-note',N?'萬元（談判後；談判前 '+fmtW(N.totalBuilderRevPre,0)+'）':'萬元');
+  s('s2-total-profit-note',N?'萬元（談判後；談判前 '+fmtW(N.totalBuilderNetPre,0)+'）':'萬元');
+  s('s2-total-roe-note',N?'毛利÷自有資金（談判後；談判前 '+pct(N.blendedROEPre)+'）':'毛利÷自有資金');
+  s('s2-total-roa-note',N?'毛利÷總成本（談判後；談判前 '+pct(N.blendedROAPre)+'）':'毛利÷總成本');
 
   // Table headers
   document.getElementById('th-self').style.display=res?.self?'':'none';
@@ -2104,14 +2121,6 @@ function renderS3(){
       `:''}
 `;
 
-    // Update blended ROE/ROA if negotiation active
-    if(hasNeg){
-      const adjNet=totalBuilderNet-(negPing*pPingY+negCar*pCarY+negCash);
-      s('s3-blend-roe',totalBuilderEquity>0?fmt(adjNet/totalBuilderEquity*100,1)+'%（談判後）':'—');
-      s('s3-blend-roa',totalBuilderCost>0?fmt(adjNet/totalBuilderCost*100,1)+'%（談判後）':'—');
-      s('s3-blend-profit',fmtW(adjNet,0)+'（談判後）');
-      s('s3-urb-profit',fmtW(r.netProfit-(negPing*pPingY+negCar*pCarY+negCash),0)+'（談判後）');
-    }
   }
 
   if(res.comm){
@@ -2144,14 +2153,15 @@ function renderS3(){
     const no=document.getElementById('neg-orig');if(no)no.placeholder=ST.existPing?fmt(ST.existPing,1):'（選填）';
   }
 
-  // Blended
-  s('s3-blend-roe',blendedROE!=null?fmt(blendedROE*100,1)+'%':'—');
-  s('s3-blend-roa',blendedROA!=null?fmt(blendedROA*100,1)+'%':'—');
-  s('s3-blend-profit',fmtW(totalBuilderNet,0));
+  // Blended（calcS2 已扣談判讓步；有讓步時標「談判後」並附談判前）
+  const tag=s2.hasNeg?'（談判後）':'';
+  s('s3-blend-roe',blendedROE!=null?fmt(blendedROE*100,1)+'%'+tag:'—');
+  s('s3-blend-roa',blendedROA!=null?fmt(blendedROA*100,1)+'%'+tag:'—');
+  s('s3-blend-profit',fmtW(totalBuilderNet,0)+(s2.hasNeg?'（談判後；談判前 '+fmtW(s2.totalBuilderNetPre,0)+'）':''));
   s('s3-blend-equity',fmtW(totalBuilderEquity,0));
   s('s3-blend-cost',fmtW(totalBuilderCost,0));
   s('s3-self-profit',res.self?fmtW(res.self.netProfit,0):'—');
-  s('s3-urb-profit',res.urban?fmtW(res.urban.netProfit,0):'—');
+  s('s3-urb-profit',res.urban?fmtW(res.urban.netProfit-s2.negY,0)+tag:'—');
   s('s3-comm-fee',res.comm?fmtW(res.comm.commFee,0):'—');
 }
 
