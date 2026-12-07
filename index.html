@@ -236,16 +236,9 @@ body{font-family:'Noto Sans TC',sans-serif;background:#fff;color:#1a1a1a;padding
       <option value="other">其他縣市</option>
     </select>
   </div>
-  <div class="fd"><label>行政區</label><input type="text" id="f-dist" placeholder="例：中和區（可複填）"/><div class="un">新北依行政區對應容積率</div></div>
+  <div class="fd"><label>行政區</label><div class="fee-row"><input type="text" id="f-dist" placeholder="例：中和區（可複填）"/><select id="f-dist-pick" title="選擇行政區"></select></div><div class="un">新北依行政區對應容積率</div></div>
   <div class="fd"><label>使用分區</label>
-    <input type="text" id="f-zone" list="f-zone-list" placeholder="例：住三、商三（可複填，用頓號分隔）"/>
-    <datalist id="f-zone-list">
-      <option value="住一"></option><option value="住二"></option><option value="住二之一"></option><option value="住二之二"></option>
-      <option value="住三"></option><option value="住三之一"></option><option value="住三之二"></option><option value="住四"></option><option value="住四之一"></option>
-      <option value="商一"></option><option value="商二"></option><option value="商三"></option><option value="商四"></option>
-      <option value="工二"></option><option value="工三"></option>
-      <option value="住宅區"></option><option value="商業區"></option><option value="工業區"></option>
-    </datalist>
+    <div class="fee-row"><input type="text" id="f-zone" placeholder="例：住三、商三（可複填，用頓號分隔）"/><select id="f-zone-pick" title="選擇使用分區（依縣市、行政區）"></select></div>
     <div class="un" id="zone-hint">單一分區會依縣市（新北另依行政區）帶入容積率、建蔽率</div>
     <div class="un" id="zone-warn" style="color:#C0392B;display:none;"></div>
   </div>
@@ -1142,6 +1135,36 @@ function zoneRate(city,dist,zone,W){
   }
   return null;
 }
+// ── 行政區／使用分區連動選單（右側「選擇▾」；文字框仍可手打、複填）──────────
+const TP_DISTS=['中正','大同','中山','松山','大安','萬華','信義','士林','北投','內湖','南港','文山'];
+const NT_DISTS=['板橋','三重','中和','永和','新莊','新店','土城','蘆洲','樹林','汐止','鶯歌','三峽','淡水','瑞芳','五股','泰山','林口','深坑','石碇','坪林','三芝','石門','八里','平溪','雙溪','貢寮','金山','萬里','烏來'];
+const ZONE_FULL={'住':'住宅區','商':'商業區','工業':'工業區','行政':'行政區','文教':'文教區','景觀商':'景觀商業區'};
+// 該縣市（新北依行政區，可複填多區）可選的使用分區；名稱都能被 normZone 還原成查表用的簡稱
+function zoneOptions(city,dist){
+  if(city==='taipei')return Object.keys(ZT_TP).map(k=>ZONE_FULL[k]||k);
+  if(city==='newtaipei'){
+    const keys=[];
+    zoneList(dist).map(normDist).forEach(d=>{const T=NT_FAR[d];if(T)Object.keys(T).forEach(k=>{if(k!=='v'&&!keys.includes(k))keys.push(k);});});
+    if(!keys.length)keys.push('住','商');
+    ['工業','行政','文教'].forEach(k=>{if(!keys.includes(k))keys.push(k);});
+    return keys.map(k=>ZONE_FULL[k]||k);
+  }
+  return ['住宅區','商業區','工業區'];
+}
+function fillPick(sel,opts){
+  if(!sel)return;
+  sel.innerHTML='<option value="">選擇▾</option>'+opts.map(o=>`<option value="${o}">${o}</option>`).join('');
+  sel.value='';
+}
+let _pickKey=null;
+function refreshPicks(){
+  const city=gv('f-city'),key=city+'|'+gv('f-dist');
+  if(key===_pickKey)return;_pickKey=key; // 縣市、行政區沒變就不重建（updateUI1 每次重算都會呼叫）
+  const dl=city==='taipei'?TP_DISTS:city==='newtaipei'?NT_DISTS:[];
+  const dp=document.getElementById('f-dist-pick');
+  if(dp){fillPick(dp,dl.map(d=>d+'區'));dp.style.display=dl.length?'':'none';}
+  fillPick(document.getElementById('f-zone-pick'),zoneOptions(city,gv('f-dist')));
+}
 // 新北法定開挖率（施行細則§37）：500m² 以下部分＝建蔽率＋20%，超過部分＝建蔽率＋10%。回傳 %
 function ntExcavate(bcrPct,aM2){
   if(!(aM2>0)||!(bcrPct>0))return null;
@@ -1439,6 +1462,7 @@ function zoneWarnText(city,zone){
   return out.join('<br/>');
 }
 function updateUI1(){
+  refreshPicks();
   const city=gv('f-city'),zone=gv('f-zone');
   const zw=document.getElementById('zone-warn');if(zw){const t=zoneWarnText(city,zone);zw.innerHTML=t;zw.style.display=t?'':'none';}
   const lb=document.getElementById('law-box');
@@ -2325,6 +2349,20 @@ function onZoneChange(){
 }
 document.getElementById('f-zone').addEventListener('change',onZoneChange);
 document.getElementById('f-dist').addEventListener('change',()=>{if(gv('f-zone'))onZoneChange();});
+// 連動選單：選了就寫入文字框並觸發原本的 change（帶入容積率等）。
+// 選項由 refreshPicks 依縣市＋行政區重建（updateUI1 也會呼叫，涵蓋載入專案、地號彙總等程式寫入的情況）
+['f-dist','f-zone'].forEach(id=>{
+  const sel=document.getElementById(id+'-pick');if(!sel)return;
+  sel.addEventListener('change',()=>{
+    const v=sel.value;if(!v)return;
+    const el=document.getElementById(id);el.value=v;el.classList.remove('expr-err');
+    el.dispatchEvent(new Event('change'));
+    refreshPicks();sel.value=''; // 選單回到「選擇▾」，以文字框為準
+  });
+});
+document.getElementById('f-dist').addEventListener('input',refreshPicks);
+document.getElementById('f-city').addEventListener('change',refreshPicks);
+refreshPicks();
 // 路寬改變：北市商業區、新北未達 8m 的容積上限要重算（只動自動帶入的容積率，手改過的不動）
 document.getElementById('f-renew').addEventListener('change',()=>{
   const farEl=document.getElementById('f-far'),v=gv('f-zone');
