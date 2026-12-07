@@ -247,6 +247,7 @@ body{font-family:'Noto Sans TC',sans-serif;background:#fff;color:#1a1a1a;padding
       <option value="住宅區"></option><option value="商業區"></option><option value="工業區"></option>
     </datalist>
     <div class="un" id="zone-hint">單一分區會依縣市（新北另依行政區）帶入容積率、建蔽率</div>
+    <div class="un" id="zone-warn" style="color:#C0392B;display:none;"></div>
   </div>
 </div>
 <hr class="div"/>
@@ -1406,8 +1407,21 @@ function clearS1(){
   ['r-total','r-total-s','r-gross','r-gross-s','r-base','r-base-s','r-grand','r-grand-s','r-floors','r-floors-s','r-hfloors','r-hfloors-s','r-car','r-car-s','r-moto','r-moto-s'].forEach(id=>s(id,'—'));
   ['bar-legal','bar-bonus','bar-xfer','bar-bal','bar-com','bar-base'].forEach(id=>pw(id,0));
 }
+// 臺北市臨路面寬對容積率的限制：只以紅字提醒，面寬與適用容積率由使用者自行判斷（不自動改容積率）
+const TP_ZBASE={'住二之一':'住二','住二之二':'住二','住三之一':'住三','住三之二':'住三','住四之一':'住四'};
+function zoneWarnText(city,zone){
+  if(city!=='taipei')return '';
+  const zs=[...new Set(zoneList(zone).map(z=>normZone(z)||z))],out=[];
+  zs.forEach(z=>{
+    const b=TP_ZBASE[z];
+    if(b)out.push(`⚠ ${z}：建築基地臨接道路面寬 16m 以下者，容積率仍依基本分區（${b} ${ZT_TP[b][0]}%）辦理（土管§10Ⅲ），請自行判斷面寬與適用容積率。`);
+    else if(/^商/.test(z))out.push(`⚠ ${z}：容積率不得超過最寬道路寬度×50%（未達 300% 以 300% 計，工具已依路寬檢查）；另臨最寬道路面寬未達 5m 者以 300% 計，面寬 5m 以上者僅「15 倍面寬為周長所圍成之最大面積」範圍內得以最寬道路計算，其餘依次寬道路計算（土管§25），請自行判斷面寬與適用容積率。`);
+  });
+  return out.join('<br/>');
+}
 function updateUI1(){
   const city=gv('f-city'),zone=gv('f-zone');
+  const zw=document.getElementById('zone-warn');if(zw){const t=zoneWarnText(city,zone);zw.innerHTML=t;zw.style.display=t?'':'none';}
   const lb=document.getElementById('law-box');
   const tr=document.getElementById('park-tp-row');if(tr)tr.style.display=city==='taipei'?'':'none';
   const pk=ST.parkTP;
