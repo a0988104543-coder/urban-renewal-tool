@@ -312,7 +312,7 @@ body{font-family:'Noto Sans TC',sans-serif;background:#fff;color:#1a1a1a;padding
 <div class="g3" style="margin-top:10px;">
   <div class="fd"><label>1樓層高 h₁</label><input type="text" data-expr id="f-h1" value="4.0" min="2.5" max="8" step="0.1"/><div class="un">公尺（預設4.0m）</div></div>
   <div class="fd"><label>標準層高 hₛ</label><input type="text" data-expr id="f-hs" value="3.2" min="2.5" max="6" step="0.1"/><div class="un">公尺（預設3.2m）</div></div>
-  <div class="fd"><label>屋突計入高度</label><select id="f-roofh"><option value="0" selected>不計（0m）</option><option value="6">6m</option><option value="9">9m</option></select><div class="un">計入時，可用高度扣除屋突後再換算樓層</div></div>
+  <div class="fd"><label>屋突計入高度</label><select id="f-roofh"><option value="9" selected>9m（預設，屋突3層×3m）</option><option value="6">6m</option><option value="0">不計（0m）</option></select><div class="un">可用高度扣除屋突後再換算樓層</div></div>
 </div>
 <div class="fx" id="hfb" style="margin-top:8px;"></div>
 <hr class="div"/>
@@ -2508,7 +2508,7 @@ function loadProject(input){
       // 舊版專案檔缺少的新欄位：補預設值（租金補貼由舊「月租補貼費率(萬)」換算為住家單價(元)）
       const inp=data.inputs,setIf=(id,v)=>{if(inp[id]===undefined){const e=document.getElementById(id);if(e){if(e.type==='checkbox')e.checked=!!v;else e.value=v;}}};
       const oldRent=parseFloat(inp['ub-rent']),oldEv=inp['ub-evict']!==undefined?inp['ub-evict']:'5';
-      setIf('f-mech-n','0');setIf('f-mech-size','6');setIf('f-air','');setIf('f-roofh','0');setIf('f-mech-legal',false);
+      setIf('f-mech-n','0');setIf('f-mech-size','6');setIf('f-air','');setIf('f-roofh','9');setIf('f-mech-legal',false);
       setIf('s2-mprice','200');setIf('s2-tax-mode','vat');
       setIf('ub-rent-shop-a','0');setIf('ub-rent-shop','0');setIf('ub-rent-off-a','0');setIf('ub-rent-off','0');
       setIf('ub-rent-home',isFinite(oldRent)?String(Math.round(oldRent*10000)):'1000');setIf('ub-rent-months','');
