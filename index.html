@@ -561,6 +561,11 @@ body{font-family:'Noto Sans TC',sans-serif;background:#fff;color:#1a1a1a;padding
       <div style="font-size:18px;font-weight:700;color:#0C447C;font-family:monospace;" id="ub-ratio-display">—</div>
       <div style="font-size:10px;color:#888;margin-top:2px;" id="ub-ratio-detail">—</div>
     </div>
+    <div class="fd" style="margin-top:8px;margin-bottom:0;">
+      <label>地主車位（手動，選填）</label>
+      <input type="text" data-expr id="ub-ocar" placeholder="空白＝依合建比"/>
+      <div class="un" id="ub-ocar-hint">位（例：每戶一車填總戶數；地主優先分平面車位）</div>
+    </div>
   </div>
   <!-- 容積移轉參數 -->
   <div style="background:#E8F4E8;border:1px solid #B8DDB8;border-radius:7px;padding:10px 12px;margin-bottom:10px;">
@@ -1687,7 +1692,15 @@ function calcS2(){
     const bR=mergerR+(1-mergerR)*pubShareR;               // 實施者實際分得比例
     // 車位分配：平面、機械各依合建比分配
     const builderSaleP=c.sP*bR;
-    const builderPlanar=Math.round(c.planar*bR),builderMech=Math.round(c.mech*bR),builderCar=builderPlanar+builderMech;
+    // 車位：預設依合建比分配（平面、機械各自四捨五入）；有填「地主車位（手動）」時，地主取該數（優先平面），其餘歸建商
+    const ratioBP=Math.round(c.planar*bR),ratioBM=Math.round(c.mech*bR);
+    const ocarRaw=String(document.getElementById('ub-ocar')?.value??'').replace(/[,，\s]/g,'');
+    const ocarSet=ocarRaw!==''&&isFinite(parseFloat(ocarRaw))?Math.max(0,Math.min(c.car,Math.round(parseFloat(ocarRaw)))):null;
+    let builderPlanar=ratioBP,builderMech=ratioBM;
+    if(ocarSet!=null){const oP=Math.min(ocarSet,c.planar);builderPlanar=c.planar-oP;builderMech=c.mech-(ocarSet-oP);}
+    const builderCar=builderPlanar+builderMech;
+    const oh=document.getElementById('ub-ocar-hint');
+    if(oh)oh.textContent=`位（依合建比：地主${c.car-ratioBP-ratioBM}／建商${ratioBP+ratioBM}${ocarSet!=null?`；目前手動：地主${ocarSet}／建商${builderCar}`:''}；例：每戶一車填總戶數，地主優先分平面）`;
     const builderRev=(builderSaleP*pPing+builderPlanar*pCar+builderMech*pMech)*WAN;
     const ownerSaleP=c.sP*(1-bR);
     const ownerPlanar=c.planar-builderPlanar,ownerMech=c.mech-builderMech,ownerCar=ownerPlanar+ownerMech;
@@ -1719,7 +1732,7 @@ function calcS2(){
     const ownerNet=ownerRev-oldBuildValue-ownerVatPaid;
     const ownerROE=oldBuildValue>0?ownerNet/oldBuildValue:null;
 
-    res.urban={...c,depCash:ub_depCash,pubCost,pubBuy,pubR:PUB.r,pubPing:PUB.ping*pUrb,pubMode:PUB.mode,builderR:bR,brokerY,evictComp,rentSub,roofSub,sub,constCost,consultFee,trustFee,tdrCost,ub_tdr1,ub_tdr2,mgmtCost,builderRev,builderSaleP,builderCar,builderPlanar,builderMech,ownerRev,ownerSaleP,ownerCar,ownerPlanar,ownerMech,salesCost,vatY,propTax:ub_propTax,inVat:ub_vat.inVat,ownerVatPaid,vatSaleBase:builderRev,vatSwapBase:swapHouseRev+swapCarRev,negP,negC,vatInBase:ub_inBase,greenMaint:ub_greenMaint,greenDeposit:ub_greenDeposit,greenTotal:ub_greenTotal,smartDeposit:ub_smartDeposit,soilBase,soilLoan,soilInt,buildBase,buildLoan,buildInt,totalCost,netProfit,equity,roe:equity>0?netProfit/equity:null,roa:totalCost>0?netProfit/totalCost:null,mergerR,oldBuildValue,ownerNet,ownerROE,
+    res.urban={...c,ocarSet,depCash:ub_depCash,pubCost,pubBuy,pubR:PUB.r,pubPing:PUB.ping*pUrb,pubMode:PUB.mode,builderR:bR,brokerY,evictComp,rentSub,roofSub,sub,constCost,consultFee,trustFee,tdrCost,ub_tdr1,ub_tdr2,mgmtCost,builderRev,builderSaleP,builderCar,builderPlanar,builderMech,ownerRev,ownerSaleP,ownerCar,ownerPlanar,ownerMech,salesCost,vatY,propTax:ub_propTax,inVat:ub_vat.inVat,ownerVatPaid,vatSaleBase:builderRev,vatSwapBase:swapHouseRev+swapCarRev,negP,negC,vatInBase:ub_inBase,greenMaint:ub_greenMaint,greenDeposit:ub_greenDeposit,greenTotal:ub_greenTotal,smartDeposit:ub_smartDeposit,soilBase,soilLoan,soilInt,buildBase,buildLoan,buildInt,totalCost,netProfit,equity,roe:equity>0?netProfit/equity:null,roa:totalCost>0?netProfit/totalCost:null,mergerR,oldBuildValue,ownerNet,ownerROE,
       _ub_const:gf('ub-const'),_ub_sir:soilIR*100,_ub_bir:buildIR*100,_ub_sltv:soilLTV*100,_ub_bltv:buildLTV*100,_ub_sp:soilPeriod,_ub_bp:buildPeriod};
   }
 
@@ -2141,7 +2154,7 @@ function renderS3(){
     <div class="ret-party-bd">
       <div class="g4" style="margin-bottom:6px;">
         <div class="hi teal"><p class="ml">建商分回銷坪</p><p class="mv">${fmt(r.builderSaleP)}坪</p><p class="ms">合建比分配</p></div>
-        <div class="hi teal"><p class="ml">建商分回車位</p><p class="mv">${r.builderCar}位</p><p class="ms">${r.builderMech?`平面${r.builderPlanar}＋機械${r.builderMech}`:'合建比分配'}</p></div>
+        <div class="hi teal"><p class="ml">建商分回車位</p><p class="mv">${r.builderCar}位</p><p class="ms">${r.builderMech?`平面${r.builderPlanar}＋機械${r.builderMech}`:(r.ocarSet!=null?'總車位－地主手動':'合建比分配')}</p></div>
         <div class="hi teal"><p class="ml">建商分回市值</p><p class="mv">${fmtW(r.builderRev,0)}</p><p class="ms">談判前</p></div>
         <div class="hi blue"><p class="ml">建商毛利（談判前）</p><p class="mv">${fmtW(r.netProfit,0)}</p><p class="ms">分回市值－總成本</p></div>
         <div class="hi green2"><p class="ml">建商 ROE（談判前）</p><p class="mv">${r.roe!=null?fmt(r.roe*100,1)+'%':'—'}</p><p class="ms">毛利÷自有資金</p></div>
@@ -2164,7 +2177,7 @@ function renderS3(){
     urbTop=`
       <div class="g4" style="margin-bottom:6px;">
         <div class="hi blue"><p class="ml">地主分回銷坪${ownerOrigPing?`<br><span style="font-size:10px;color:#666;">原權狀 ${fmt(ownerOrigPing,1)}坪</span>`:''}</p><p class="mv">${fmt(hasNeg?oActualP:r.ownerSaleP,1)}坪</p><p class="ms">${hasNeg?`基本${fmt(r.ownerSaleP,1)}+讓步${fmt(negPing,1)}`:`總銷坪×${fmt((1-r.mergerR)*100,0)}%`}</p></div>
-        <div class="hi blue"><p class="ml">地主分回車位</p><p class="mv">${hasNeg?oActualCar:r.ownerCar}位</p><p class="ms">${hasNeg?`基本${r.ownerCar}+讓步${negCar}`:`總車位×${fmt((1-r.mergerR)*100,0)}%`}${r.ownerMech?`（平面${r.ownerPlanar}＋機械${r.ownerMech}）`:''}</p></div>
+        <div class="hi blue"><p class="ml">地主分回車位</p><p class="mv">${hasNeg?oActualCar:r.ownerCar}位</p><p class="ms">${hasNeg?`基本${r.ownerCar}+讓步${negCar}`:(r.ocarSet!=null?'手動設定':`總車位×${fmt((1-r.mergerR)*100,0)}%`)}${r.ownerMech?`（平面${r.ownerPlanar}＋機械${r.ownerMech}）`:''}</p></div>
         <div class="hi blue"><p class="ml">地主分回市值</p><p class="mv">${fmtW(hasNeg?oActualRev:r.ownerRev,0)}</p><p class="ms">${hasNeg?'含談判讓步':'地主部分'}</p></div>
         <div class="hi green2"><p class="ml">地主 ROE</p><p class="mv">${(hasNeg?oActualROE:r.ownerROE)!=null?fmt((hasNeg?oActualROE:r.ownerROE)*100,1)+'%':'—'}</p><p class="ms">增值÷舊建物價值</p></div>
       </div>
@@ -2281,7 +2294,7 @@ document.getElementById('f-city').addEventListener('change',function(){if(gv('f-
 ['s2-pprice','s2-cprice','s2-struct','s2-sr','s2-mr','s2-vat','s2-smart','s2-house',
  'sl-land','sl-broker','sl-ltax','sl-dtax','sl-const','sl-sir','sl-bir','sl-sltv','sl-bltv','sl-sp','sl-bp',
  's2-mprice','ub-rent-shop-a','ub-rent-shop','ub-rent-off-a','ub-rent-off','ub-rent-home','ub-rent-months','ub-ev-shop-n','ub-ev-shop','ub-ev-off-n','ub-ev-off','ub-roof-a','ub-roof-p',
- 'ub-broker','ub-units','ub-evict','ub-oldfloor','ub-p-legal','ub-p-bonus','ub-p-tdr','ub-const','ub-oldprice','ub-sir','ub-bir','ub-sltv','ub-bltv','ub-sp','ub-bp',
+ 'ub-broker','ub-units','ub-evict','ub-oldfloor','ub-p-legal','ub-p-bonus','ub-p-tdr','ub-ocar','ub-const','ub-oldprice','ub-sir','ub-bir','ub-sltv','ub-bltv','ub-sp','ub-bp',
  'cm-rate','cm-const','cm-oldprice','cm-oldfloor','cm-bir','cm-bltv','cm-bp','ub-tdr-f1','ub-tdr-f2',
  ...FEE_IDS].forEach(id=>{
   const el=document.getElementById(id);if(el)el.addEventListener('change',calcS2);
@@ -2411,7 +2424,7 @@ const ALL_FIELD_IDS=[
   'sl-consult','sl-consult-u','sl-trust','sl-trust-u',
   // Step 2 urban
   'ub-consult','ub-consult-u','ub-trust','ub-trust-u',
-  'ub-tdr-f1','ub-tdr-f2','ub-p-legal','ub-p-bonus','ub-p-tdr',
+  'ub-tdr-f1','ub-tdr-f2','ub-p-legal','ub-p-bonus','ub-p-tdr','ub-ocar',
   'ub-const','ub-broker','ub-units','ub-evict',
   'ub-oldfloor','ub-oldprice',
   'ub-rent-shop-a','ub-rent-shop','ub-rent-off-a','ub-rent-off','ub-rent-home','ub-rent-months',
@@ -2508,7 +2521,7 @@ function loadProject(input){
       // 舊版專案檔缺少的新欄位：補預設值（租金補貼由舊「月租補貼費率(萬)」換算為住家單價(元)）
       const inp=data.inputs,setIf=(id,v)=>{if(inp[id]===undefined){const e=document.getElementById(id);if(e){if(e.type==='checkbox')e.checked=!!v;else e.value=v;}}};
       const oldRent=parseFloat(inp['ub-rent']),oldEv=inp['ub-evict']!==undefined?inp['ub-evict']:'5';
-      setIf('f-mech-n','0');setIf('f-mech-size','6');setIf('f-air','');setIf('f-roofh','9');setIf('f-mech-legal',false);
+      setIf('f-mech-n','0');setIf('f-mech-size','6');setIf('f-air','');setIf('f-roofh','9');setIf('ub-ocar','');setIf('f-mech-legal',false);
       setIf('s2-mprice','200');setIf('s2-tax-mode','vat');
       setIf('ub-rent-shop-a','0');setIf('ub-rent-shop','0');setIf('ub-rent-off-a','0');setIf('ub-rent-off','0');
       setIf('ub-rent-home',isFinite(oldRent)?String(Math.round(oldRent*10000)):'1000');setIf('ub-rent-months','');
@@ -3282,7 +3295,7 @@ function expBuilder(d){
   k=expCard('分回與談判',d.name,B,true);
   expKpis(k,[['合建比（建商）',fmt(u.mergerR*100,1)+'%','地主 '+fmt((1-u.mergerR)*100,1)+'%'],['地主換回比',fmt(d.ratio*100,1)+'%','新權狀÷原權狀'],['地主車位',d.ownerCar+' 位',`約每 ${fmt(d.pingPerCar,1)} 坪 1 位`]]);
   expSec(k,'分配條件（地主分配比例）');
-  expRows(k,[['法定容積',gf('ub-p-legal')+'%'],['都更獎勵',gf('ub-p-bonus')+'%'],['容積移轉',gf('ub-p-tdr')+'%']]);
+  expRows(k,[['法定容積',gf('ub-p-legal')+'%'],['都更獎勵',gf('ub-p-bonus')+'%'],['容積移轉',gf('ub-p-tdr')+'%']].concat(u.ocarSet!=null?[['地主車位',`手動 ${u.ocarSet} 位（不依合建比）`]]:[]));
   expSec(k,'分回結果');
   const neg=d.NV.ping||d.NV.car||d.NV.cash;
   const rows=[['建商分回',`${fmt(u.builderSaleP-d.NV.ping,1)} 坪、${u.builderCar-d.NV.car} 位`],['地主分回',`${fmt(d.ownerP,1)} 坪、${d.ownerCar} 位`]];
