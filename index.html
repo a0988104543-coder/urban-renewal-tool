@@ -1639,8 +1639,8 @@ function calcS2(){
 
     const {propTax:_ub_propTax,greenMaint:ub_greenMaint,greenDeposit:ub_greenDeposit,greenTotal:ub_greenTotal,smartDeposit:ub_smartDeposit}=calcNewTaxes(c,builderRev,c.legalCostWan,c.fundY);
     const ub_inBase=constCost+c.archY+mgmtCost+salesCost+consultFee;
-    // 互易稅基礎：地主分回＋③頁談判讓坪／讓車位（依比例計入）
-    const negP=NEGV.ping*pUrb,negC=NEGV.car*pUrb;
+    // 互易稅基礎：地主分回＋③頁談判讓坪／讓車位（全額計入：讓步從都更合建建商分回扣，與③頁卡片、整案 ROE 同口徑）
+    const negP=NEGV.ping,negC=NEGV.car;
     const swapHouseRev=(ownerSaleP+negP)*pPing*WAN;
     const swapCarRev=(ownerPlanar*pCar+ownerMech*pMech+negC*pCar)*WAN;
     const ub_vat=calcVAT(builderRev,swapHouseRev,swapCarRev,ub_inBase);
