@@ -158,7 +158,7 @@ body{font-family:'Noto Sans TC',sans-serif;background:#fff;color:#1a1a1a;padding
   <button class="btn-c" onclick="runCalc()" style="padding:5px 14px;font-size:12px;">🔄 計算</button>
   <button onclick="saveProject()" style="padding:5px 14px;font-size:12px;background:#1D9E75;border:none;border-radius:6px;cursor:pointer;color:#fff;font-weight:500;font-family:inherit;">💾 儲存專案</button>
   <button onclick="openExport()" style="padding:5px 14px;font-size:12px;background:#185FA5;border:none;border-radius:6px;cursor:pointer;color:#fff;font-weight:500;font-family:inherit;">📤 匯出圖卡</button>
-  <button onclick="exportRoiXlsx(event)" title="依公司投報範本產出 Excel（第一次會請你選範本檔；按住 Shift 再點可更換範本）" style="padding:5px 14px;font-size:12px;background:#217346;border:none;border-radius:6px;cursor:pointer;color:#fff;font-weight:500;font-family:inherit;">📊 匯出投報Excel</button>
+  <button onclick="exportRoiXlsx(event)" title="依公司投報範本產出 Excel，檔名用①頁的「地段號／案名」（按住 Shift 再點可改用自己的範本檔）" style="padding:5px 14px;font-size:12px;background:#217346;border:none;border-radius:6px;cursor:pointer;color:#fff;font-weight:500;font-family:inherit;">📊 匯出投報Excel</button>
   <input type="file" id="roi-tpl-input" accept=".xlsx" style="display:none" onchange="roiTplPicked(this)"/>
 </div>
 <!-- 截圖填入視窗 -->
@@ -2598,13 +2598,9 @@ function saveProject(){
 // ══════════════════════════════════════════════════════════════════
 // 匯出投報 Excel：把目前案件填進公司投報範本（1042 案精簡版：基本資料、清冊、面積表內容、
 // 投報製作、分回大表、投報費用細算）。只改輸入格，公式、格式、圖片原封不動；開檔時 Excel 全部重算。
-// 範本由使用者自己選（不放 GitHub），存在瀏覽器 IndexedDB，之後不用再選。
+// 範本 roi-template.xlsx 放在網站上（使用者 2026-12-08 決定公開放），按鈕直接讀取。
 // xlsx 讀寫用瀏覽器內建的 deflate-raw，不依賴外部程式庫。
 // ══════════════════════════════════════════════════════════════════
-const ROI_DB='urt-roi-template';
-function roiDb(){return new Promise((res,rej)=>{const r=indexedDB.open(ROI_DB,1);r.onupgradeneeded=()=>r.result.createObjectStore('tpl');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);});}
-async function roiTplGet(){const db=await roiDb();return new Promise(res=>{const t=db.transaction('tpl').objectStore('tpl').get('roi');t.onsuccess=()=>res(t.result||null);t.onerror=()=>res(null);});}
-async function roiTplPut(v){const db=await roiDb();return new Promise((res,rej)=>{const t=db.transaction('tpl','readwrite');t.objectStore('tpl').put(v,'roi');t.oncomplete=res;t.onerror=()=>rej(t.error);});}
 function roiStatus(msg,ms){const st=document.getElementById('save-status');if(st){st.textContent=msg;if(ms)setTimeout(()=>{if(st.textContent===msg)st.textContent='';},ms);}}
 
 // ── zip 讀寫 ──
@@ -2749,7 +2745,10 @@ function roiCells(){
     P71:num('ub-ev-shop-n'),Q71:num('ub-ev-shop')*WAN,P72:num('ub-ev-off-n'),Q72:num('ub-ev-off')*WAN,P73:num('ub-units'),Q73:num('ub-evict')*WAN,
     Q79:num('ub-roof-p')*WAN,P79:String(gv('ub-roof-a')).trim()!==''?num('ub-roof-a'):{f:'清冊!K52*清冊!I52*0.8*0.3025'}
   };
-  const fname=`${roc}.${String(mm).padStart(2,'0')}.${String(dd).padStart(2,'0')}投報-${dist?dist+'-':''}${section&&nums.length?section+'-'+land.slice(section.length):land}-${renew==='danger'?'危老':'都更合建'}案.xlsx`;
+  const datePre=`${roc}.${String(mm).padStart(2,'0')}.${String(dd).padStart(2,'0')}投報-`;
+  const userName=String(gv('f-name')||'').trim().replace(/[\/\\:*?"<>|\r\n]+/g,'_');
+  const fname=userName?`${datePre}${userName}.xlsx`
+    :`${datePre}${dist?dist+'-':''}${section&&nums.length?section+'-'+land.slice(section.length):land}-${renew==='danger'?'危老':'都更合建'}案.xlsx`;
   return {sheets:{基本資料,清冊,面積表內容,投報製作},fname};
 }
 
@@ -2789,27 +2788,24 @@ async function roiFill(buf){
   return {blob:zipWrite(files),fname};
 }
 
-let _roiPending=false;
+// 範本放在網站同一個資料夾（roi-template.xlsx）。Shift＋點擊可臨時改用自己選的範本（不記住）。
+const ROI_TPL_URL='roi-template.xlsx';
 async function exportRoiXlsx(ev){
   try{
     runCalc();
     if(!(ST.aM2>0)){alert('請先在第①頁填基地面積');return;}
-    const tpl=ev&&ev.shiftKey?null:await roiTplGet();
-    if(!tpl){ // 第一次（或 Shift）：直接開選檔視窗（先跳 alert 會讓瀏覽器擋下選檔）
-      _roiPending=true;roiStatus('請選擇公司投報範本（.xlsx），選一次後會記住；Shift＋點擊可更換',10000);
-      document.getElementById('roi-tpl-input').click();return;}
-    await roiExportWith(tpl);
+    if(ev&&ev.shiftKey){roiStatus('請選擇要用的投報範本（.xlsx），這次匯出使用',10000);document.getElementById('roi-tpl-input').click();return;}
+    roiStatus('讀取投報範本中…');
+    let buf=null;
+    try{const r=await fetch(ROI_TPL_URL,{cache:'no-cache'});if(r.ok)buf=await r.arrayBuffer();}catch(e){}
+    if(!buf){roiStatus('找不到網站上的範本，請自行選擇範本檔',10000);document.getElementById('roi-tpl-input').click();return;}
+    await roiExportWith({name:ROI_TPL_URL,buf});
   }catch(err){alert('匯出失敗：'+err.message);}
 }
 async function roiTplPicked(input){
   const file=input.files[0];input.value='';if(!file)return;
-  try{
-    const tpl={name:file.name,buf:await file.arrayBuffer(),savedAt:new Date().toISOString()};
-    await roiFill(tpl.buf.slice(0)); // 先試填一次，確認是可用的範本
-    await roiTplPut(tpl);
-    roiStatus('✓ 已記住投報範本：'+file.name,5000);
-    if(_roiPending){_roiPending=false;await roiExportWith(tpl);}
-  }catch(err){_roiPending=false;alert('這個檔案不能當投報範本：'+err.message);}
+  try{await roiExportWith({name:file.name,buf:await file.arrayBuffer()});}
+  catch(err){alert('這個檔案不能當投報範本：'+err.message);}
 }
 async function roiExportWith(tpl){
   roiStatus('產生投報 Excel 中…');
@@ -2817,7 +2813,7 @@ async function roiExportWith(tpl){
   const url=URL.createObjectURL(blob),a=document.createElement('a');
   a.href=url;a.download=fname;document.body.appendChild(a);a.click();a.remove();
   setTimeout(()=>URL.revokeObjectURL(url),4000);
-  roiStatus(`✓ 已匯出 ${fname}（範本：${tpl.name}；Shift＋點擊可更換範本）`,8000);
+  roiStatus(`✓ 已匯出 ${fname}`,8000);
 }
 
 function loadProject(input){
