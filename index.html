@@ -158,6 +158,8 @@ body{font-family:'Noto Sans TC',sans-serif;background:#fff;color:#1a1a1a;padding
   <button class="btn-c" onclick="runCalc()" style="padding:5px 14px;font-size:12px;">🔄 計算</button>
   <button onclick="saveProject()" style="padding:5px 14px;font-size:12px;background:#1D9E75;border:none;border-radius:6px;cursor:pointer;color:#fff;font-weight:500;font-family:inherit;">💾 儲存專案</button>
   <button onclick="openExport()" style="padding:5px 14px;font-size:12px;background:#185FA5;border:none;border-radius:6px;cursor:pointer;color:#fff;font-weight:500;font-family:inherit;">📤 匯出圖卡</button>
+  <button onclick="exportRoiXlsx(event)" title="依公司投報範本產出 Excel（第一次會請你選範本檔；按住 Shift 再點可更換範本）" style="padding:5px 14px;font-size:12px;background:#217346;border:none;border-radius:6px;cursor:pointer;color:#fff;font-weight:500;font-family:inherit;">📊 匯出投報Excel</button>
+  <input type="file" id="roi-tpl-input" accept=".xlsx" style="display:none" onchange="roiTplPicked(this)"/>
 </div>
 <!-- 截圖填入視窗 -->
 <div id="ocr-modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:9998;overflow:auto;">
@@ -2591,6 +2593,231 @@ function saveProject(){
   a.click();URL.revokeObjectURL(url);
   const st=document.getElementById('save-status');
   if(st){st.textContent='✓ 已儲存 '+new Date().toLocaleTimeString('zh-TW');setTimeout(()=>{st.textContent='';},4000);}
+}
+
+// ══════════════════════════════════════════════════════════════════
+// 匯出投報 Excel：把目前案件填進公司投報範本（1042 案精簡版：基本資料、清冊、面積表內容、
+// 投報製作、分回大表、投報費用細算）。只改輸入格，公式、格式、圖片原封不動；開檔時 Excel 全部重算。
+// 範本由使用者自己選（不放 GitHub），存在瀏覽器 IndexedDB，之後不用再選。
+// xlsx 讀寫用瀏覽器內建的 deflate-raw，不依賴外部程式庫。
+// ══════════════════════════════════════════════════════════════════
+const ROI_DB='urt-roi-template';
+function roiDb(){return new Promise((res,rej)=>{const r=indexedDB.open(ROI_DB,1);r.onupgradeneeded=()=>r.result.createObjectStore('tpl');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);});}
+async function roiTplGet(){const db=await roiDb();return new Promise(res=>{const t=db.transaction('tpl').objectStore('tpl').get('roi');t.onsuccess=()=>res(t.result||null);t.onerror=()=>res(null);});}
+async function roiTplPut(v){const db=await roiDb();return new Promise((res,rej)=>{const t=db.transaction('tpl','readwrite');t.objectStore('tpl').put(v,'roi');t.oncomplete=res;t.onerror=()=>rej(t.error);});}
+function roiStatus(msg,ms){const st=document.getElementById('save-status');if(st){st.textContent=msg;if(ms)setTimeout(()=>{if(st.textContent===msg)st.textContent='';},ms);}}
+
+// ── zip 讀寫 ──
+const CRC_T=(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0;}return t;})();
+function crc32(u8){let c=0xFFFFFFFF;for(let i=0;i<u8.length;i++)c=CRC_T[(c^u8[i])&255]^(c>>>8);return (c^0xFFFFFFFF)>>>0;}
+async function streamBytes(u8,stream){return new Uint8Array(await new Response(new Blob([u8]).stream().pipeThrough(stream)).arrayBuffer());}
+async function zipRead(buf){
+  const u8=new Uint8Array(buf),dv=new DataView(buf);
+  let e=u8.length-22;while(e>=0&&dv.getUint32(e,true)!==0x06054b50)e--;
+  if(e<0)throw new Error('不是有效的 xlsx（找不到 zip 目錄）');
+  const n=dv.getUint16(e+10,true);let p=dv.getUint32(e+16,true);const files=[];
+  for(let i=0;i<n;i++){
+    if(dv.getUint32(p,true)!==0x02014b50)throw new Error('xlsx 目錄格式錯誤');
+    const method=dv.getUint16(p+10,true),crc=dv.getUint32(p+16,true),csize=dv.getUint32(p+20,true),usize=dv.getUint32(p+24,true);
+    const nl=dv.getUint16(p+28,true),xl=dv.getUint16(p+30,true),cl=dv.getUint16(p+32,true),off=dv.getUint32(p+42,true);
+    const name=new TextDecoder().decode(u8.subarray(p+46,p+46+nl));
+    const lnl=dv.getUint16(off+26,true),lxl=dv.getUint16(off+28,true),ds=off+30+lnl+lxl;
+    files.push({name,method,crc,csize,usize,raw:u8.slice(ds,ds+csize)});
+    p+=46+nl+xl+cl;
+  }
+  return files;
+}
+async function zipText(f){const b=f.method===0?f.raw:await streamBytes(f.raw,new DecompressionStream('deflate-raw'));return new TextDecoder().decode(b);}
+async function zipSetText(f,text){const u=new TextEncoder().encode(text);f.raw=await streamBytes(u,new CompressionStream('deflate-raw'));f.method=8;f.crc=crc32(u);f.usize=u.length;f.csize=f.raw.length;}
+function zipWrite(files){
+  const parts=[],cen=[];let off=0;const enc=new TextEncoder();
+  for(const f of files){
+    const nm=enc.encode(f.name),flag=/[^\x00-\x7f]/.test(f.name)?0x0800:0;
+    const L=new DataView(new ArrayBuffer(30));
+    L.setUint32(0,0x04034b50,true);L.setUint16(4,20,true);L.setUint16(6,flag,true);L.setUint16(8,f.method,true);
+    L.setUint32(14,f.crc,true);L.setUint32(18,f.csize,true);L.setUint32(22,f.usize,true);L.setUint16(26,nm.length,true);
+    parts.push(new Uint8Array(L.buffer),nm,f.raw);
+    const C=new DataView(new ArrayBuffer(46));
+    C.setUint32(0,0x02014b50,true);C.setUint16(4,20,true);C.setUint16(6,20,true);C.setUint16(8,flag,true);C.setUint16(10,f.method,true);
+    C.setUint32(16,f.crc,true);C.setUint32(20,f.csize,true);C.setUint32(24,f.usize,true);C.setUint16(28,nm.length,true);C.setUint32(42,off,true);
+    cen.push(new Uint8Array(C.buffer),nm);
+    off+=30+nm.length+f.raw.length;
+  }
+  const cenSize=cen.reduce((a,b)=>a+b.length,0),E=new DataView(new ArrayBuffer(22));
+  E.setUint32(0,0x06054b50,true);E.setUint16(8,files.length,true);E.setUint16(10,files.length,true);E.setUint32(12,cenSize,true);E.setUint32(16,off,true);
+  return new Blob([...parts,...cen,new Uint8Array(E.buffer)],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+}
+
+// ── 儲存格寫入（DOM） ──
+const XNS='http://schemas.openxmlformats.org/spreadsheetml/2006/main';
+const colIdx=c=>[...c].reduce((a,ch)=>a*26+ch.charCodeAt(0)-64,0);
+function xKids(el,tag){return [...el.childNodes].filter(n=>n.nodeType===1&&n.localName===tag);}
+// v：數字→數值；字串→文字；{f:'公式'}→公式（不含等號）；null→清空內容（保留格式）
+function xSet(doc,ref,v){
+  const m=ref.match(/^([A-Z]+)(\d+)$/),rn=+m[2],cn=colIdx(m[1]);
+  const sd=doc.getElementsByTagNameNS(XNS,'sheetData')[0];
+  let row=xKids(sd,'row').find(r=>+r.getAttribute('r')===rn);
+  if(!row){
+    if(v===null)return;
+    row=doc.createElementNS(XNS,'row');row.setAttribute('r',rn);
+    sd.insertBefore(row,xKids(sd,'row').find(r=>+r.getAttribute('r')>rn)||null);
+  }
+  let c=xKids(row,'c').find(x=>x.getAttribute('r')===ref);
+  if(!c){
+    if(v===null)return;
+    c=doc.createElementNS(XNS,'c');c.setAttribute('r',ref);
+    row.insertBefore(c,xKids(row,'c').find(x=>colIdx(x.getAttribute('r').replace(/\d+/,''))>cn)||null);
+  }
+  while(c.firstChild)c.removeChild(c.firstChild);
+  c.removeAttribute('t');
+  if(v===null||v===undefined||(typeof v==='number'&&!isFinite(v)))return;
+  if(typeof v==='number'){const e=doc.createElementNS(XNS,'v');e.textContent=String(+v.toFixed(6));c.appendChild(e);}
+  else if(typeof v==='object'){const e=doc.createElementNS(XNS,'f');e.textContent=v.f;c.appendChild(e);}
+  else{c.setAttribute('t','inlineStr');const is=doc.createElementNS(XNS,'is'),t=doc.createElementNS(XNS,'t');t.setAttribute('xml:space','preserve');t.textContent=v;is.appendChild(t);c.appendChild(is);}
+}
+
+// ── 從工具取值 → 各工作表要寫的儲存格 ──
+function roiCells(){
+  const P='（待補）',num=id=>gf(id),pct=id=>gf(id)/100;
+  const city=gv('f-city'),dist=gv('f-dist').trim(),renew=gv('f-renew')||'urban';
+  const today=new Date(),roc=today.getFullYear()-1911,mm=today.getMonth()+1,dd=today.getDate();
+  // 地號：第⑤頁地號明細（計入基地、未停用者）；沒有就用第①頁基地面積一筆
+  const pcs=(typeof g5Parcels!=='undefined'?g5Parcels:[]).filter(p=>p&&p.inSite!==false&&!p.dis&&(+p.area>0));
+  const zone1=zoneList(gv('f-zone'))[0]||'';
+  const rows=pcs.length?pcs.map(p=>({no:String(p.no||''),zone:p.zone||zone1,far:+p.far||gf('f-far'),bcr:+p.bcr||gf('f-bcr'),area:+p.area,ann:+p.ann||gf('f-ann')}))
+    :[{no:'',zone:zone1,far:gf('f-far'),bcr:gf('f-bcr'),area:ST.aM2||0,ann:gf('f-ann')}];
+  const lotNo=s=>s.replace(/^.*段/,'').replace(/地號$/,'');
+  rows.sort((a,b)=>(parseFloat(lotNo(a.no))||0)-(parseFloat(lotNo(b.no))||0));
+  const section=pcs.length?String(pcs[0].no||'').replace(/[\d\-－之]+(地號)?$/,''):'';
+  const nums=rows.map(r=>lotNo(r.no)).filter(Boolean).sort((a,b)=>parseFloat(a)-parseFloat(b));
+  const land=section&&nums.length?`${section}${nums[0]}地號${nums.length>1?'等'+nums.length+'筆':''}土地`:(gv('f-name').trim()||'未命名');
+  const title=`${dist}${land}`;
+  const zones=[...new Set(rows.map(r=>r.zone).filter(Boolean))];
+  const zoneTxt=zones.join('、')||P;
+  const far=gf('f-far'),bcr=gf('f-bcr');
+  const W=num('f-W'),D=num('f-D'),aM2=ST.aM2||0;
+  const units=num('ub-units')+num('ub-ev-shop-n')+num('ub-ev-off-n');
+  const exist=gf('f-exist'),existM2=gv('f-unit')==='m2'?exist:exist/M2P;
+  const bm=buildMonths(),floors=ST.finalFloors||0,bfl=ST.bFloors||0,struct=gv('s2-struct')||'RC';
+  const tbl=(LEGAL_COST[ST.city||city]||LEGAL_COST.newtaipei)[struct]||LEGAL_COST.newtaipei.RC;
+  let band='',prev=0;for(const[f]of tbl){if(floors<=f){band=f>=999?`${prev+1}F以上`:`${prev+1}-${f}F`;break;}prev=f;}
+  const legalRate=getLegalRate(ST.city||city,struct,floors);
+  const rentM=String(gv('ub-rent-months')).trim()!==''?num('ub-rent-months'):Math.round(periodYears('ub-bp')*12);
+  const trust=num('ub-trust'),trustTotal=gv('ub-trust-u')==='total';
+  const NV=negVals();
+  const short=z=>String(z).replace(/一/g,'1').replace(/二/g,'2').replace(/三/g,'3').replace(/四/g,'4').replace(/之/g,'-');
+  const ann=gf('f-ann');
+
+  const 基本資料={
+    B1:title,D3:P,D4:P,D5:W||P,D6:+aM2.toFixed(2),F6:`(${zoneTxt})`,D8:P,
+    B7:`        使用分區：${zoneTxt}(容積${far}%)`,
+    F40:`     中華民國  ${roc} 年 ${mm} 月 ${dd} 日`,
+    B44:`平均建蔽率:${bcr}%`,B45:`平均容積率:${far.toFixed(2)}%`,
+    H48:`區內土地所有權人共${P}位`,H49:`區內建物所有權人共${P}位`,I50:P,I51:units?`${units}戶`:P,
+    H52:'（待補：是否符合防災都更）',G56:`分析:\n${P}`,D68:zones.map(short).join('、')||P,
+    G86:`平均公告現值:${roc}`,H76:P,H111:P,J114:P,
+    A71:null,C71:null,D71:null,E71:null,A72:zones[0]||P,C72:far/100,D72:bcr/100,E72:{f:'清冊!K52*0.3025'}
+  };
+  if(zones.length>=2){ // 兩種分區：第 71 列放第二種（面積表 D26 依 71 列算 80% 開挖）
+    const zr=z=>rows.find(r=>r.zone===z);
+    Object.assign(基本資料,{A71:zones[1],C71:zr(zones[1]).far/100,D71:zr(zones[1]).bcr/100,E71:{f:`SUMIF(清冊!D3:D51,A71,清冊!K3:K51)*0.3025`},
+      A72:zones[0],C72:zr(zones[0]).far/100,D72:zr(zones[0]).bcr/100,E72:{f:`SUMIF(清冊!D3:D51,A72,清冊!K3:K51)*0.3025`}});
+  }
+  const 清冊={};
+  for(let r=3;r<=51;r++)['C','D','E','H','K','L','P','R','S','T'].forEach(c=>{清冊[c+r]=null;});
+  rows.slice(0,49).forEach((p,i)=>{const r=3+i,n=lotNo(p.no);
+    Object.assign(清冊,{['C'+r]:n===''?P:(isFinite(+n)?+n:n),['D'+r]:p.zone||P,['E'+r]:p.far/100,['H'+r]:p.bcr/100,['K'+r]:+p.area.toFixed(2),['L'+r]:p.ann||null});});
+  Object.assign(清冊,{P3:'（待補：各棟門牌、樓層、使照）',R3:units||null,S3:P,T3:existM2>0?+existM2.toFixed(2):null});
+
+  const 面積表內容={
+    B5:zoneTxt,D12:pct('f-transfer'),D13:pct('f-bonus'),E13:renew==='danger'?'危老獎勵':'都更獎勵',
+    N9:W,R9:W,N10:D,R10:D,N12:num('f-hs'),R12:num('f-hs'),V9:String(gv('f-air')).trim()!==''?num('f-air'):P,
+    D30:city==='newtaipei'?150:120,G31:{f:`${ST.totalCar||0}-G30`},J40:+(ST.K||gf('f-K')).toFixed(4),
+    D41:floors||P,F26:bfl||P
+  };
+  const 投報製作={
+    A2:`案名：${title}案`,B15:`2. 面前道路寬度：${W||'（待補）'}M`,
+    D17:num('ub-const')||P,E17:struct,G17:bm.build*30,
+    M7:pct('ub-p-legal'),M8:pct('ub-p-bonus'),M9:pct('ub-p-tdr'),
+    E21:pct('ub-sltv'),E23:pct('ub-bltv'),C24:pct('ub-bir'),
+    C49:pct('s2-sr'),C52:pct('s2-mr'),D38:num('ub-broker'),E38:'中人費（速算）',
+    D42:trustTotal?trust:{f:`F6*${trust}`},E42:trustTotal?'總價(萬)':`${trust}萬/坪`,
+    H49:legalRate,I49:`${struct}${band}`,H57:NV.ping||0,
+    J29:num('s2-pprice')||P,J31:num('s2-cprice')||P,J32:num('s2-cprice')||P,J33:num('s2-cprice')||P,
+    P64:num('ub-rent-shop-a'),Q64:num('ub-rent-shop'),P65:num('ub-rent-off-a'),Q65:num('ub-rent-off'),Q66:num('ub-rent-home'),
+    R63:`租金補貼總價(${rentM}月)`,R64:{f:`Q64*P64*${rentM}`},R65:{f:`Q65*P65*${rentM}`},R66:{f:`Q66*P66*${rentM}`},
+    P71:num('ub-ev-shop-n'),Q71:num('ub-ev-shop')*WAN,P72:num('ub-ev-off-n'),Q72:num('ub-ev-off')*WAN,P73:num('ub-units'),Q73:num('ub-evict')*WAN,
+    Q79:num('ub-roof-p')*WAN,P79:String(gv('ub-roof-a')).trim()!==''?num('ub-roof-a'):{f:'清冊!K52*清冊!I52*0.8*0.3025'}
+  };
+  const fname=`${roc}.${String(mm).padStart(2,'0')}.${String(dd).padStart(2,'0')}投報-${dist?dist+'-':''}${section&&nums.length?section+'-'+land.slice(section.length):land}-${renew==='danger'?'危老':'都更合建'}案.xlsx`;
+  return {sheets:{基本資料,清冊,面積表內容,投報製作},fname};
+}
+
+async function roiFill(buf){
+  const files=await zipRead(buf),byName=n=>files.find(f=>f.name===n);
+  const wbF=byName('xl/workbook.xml'),relF=byName('xl/_rels/workbook.xml.rels');
+  if(!wbF||!relF)throw new Error('不是有效的 Excel 檔');
+  const dp=new DOMParser(),xs=new XMLSerializer();
+  const wb=dp.parseFromString(await zipText(wbF),'application/xml'),rels=dp.parseFromString(await zipText(relF),'application/xml');
+  const relMap={};[...rels.getElementsByTagName('Relationship')].forEach(r=>relMap[r.getAttribute('Id')]=r.getAttribute('Target'));
+  const sheetPath={};[...wb.getElementsByTagNameNS(XNS,'sheet')].forEach(s=>{
+    const id=s.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships','id');
+    const t=relMap[id]||'';sheetPath[s.getAttribute('name')]=t.startsWith('/')?t.slice(1):'xl/'+t;});
+  const find=prefix=>Object.keys(sheetPath).find(n=>n===prefix)||Object.keys(sheetPath).find(n=>n.startsWith(prefix));
+  const {sheets,fname}=roiCells();
+  const miss=Object.keys(sheets).filter(k=>!find(k));
+  if(miss.length)throw new Error('範本缺少工作表：'+miss.join('、')+'（請改選公司投報範本）');
+  for(const [key,cells] of Object.entries(sheets)){
+    const f=byName(sheetPath[find(key)]);if(!f)throw new Error('找不到工作表檔案：'+key);
+    const doc=dp.parseFromString(await zipText(f),'application/xml');
+    Object.entries(cells).forEach(([ref,v])=>xSet(doc,ref,v));
+    await zipSetText(f,xs.serializeToString(doc));
+  }
+  // 開檔時全部重算；舊的計算鏈移除
+  let cp=wb.getElementsByTagNameNS(XNS,'calcPr')[0];
+  if(!cp){cp=wb.createElementNS(XNS,'calcPr');const after=wb.getElementsByTagNameNS(XNS,'definedNames')[0]||wb.getElementsByTagNameNS(XNS,'sheets')[0];after.parentNode.insertBefore(cp,after.nextSibling);}
+  cp.setAttribute('fullCalcOnLoad','1');
+  await zipSetText(wbF,xs.serializeToString(wb));
+  const cc=files.findIndex(f=>f.name==='xl/calcChain.xml');
+  if(cc>=0){
+    files.splice(cc,1);
+    [...rels.getElementsByTagName('Relationship')].filter(r=>/calcChain/.test(r.getAttribute('Target'))).forEach(r=>r.parentNode.removeChild(r));
+    await zipSetText(relF,xs.serializeToString(rels));
+    const ctF=byName('[Content_Types].xml');
+    if(ctF){const ct=dp.parseFromString(await zipText(ctF),'application/xml');[...ct.getElementsByTagName('Override')].filter(o=>/calcChain/.test(o.getAttribute('PartName'))).forEach(o=>o.parentNode.removeChild(o));await zipSetText(ctF,xs.serializeToString(ct));}
+  }
+  return {blob:zipWrite(files),fname};
+}
+
+let _roiPending=false;
+async function exportRoiXlsx(ev){
+  try{
+    runCalc();
+    if(!(ST.aM2>0)){alert('請先在第①頁填基地面積');return;}
+    const tpl=ev&&ev.shiftKey?null:await roiTplGet();
+    if(!tpl){ // 第一次（或 Shift）：直接開選檔視窗（先跳 alert 會讓瀏覽器擋下選檔）
+      _roiPending=true;roiStatus('請選擇公司投報範本（.xlsx），選一次後會記住；Shift＋點擊可更換',10000);
+      document.getElementById('roi-tpl-input').click();return;}
+    await roiExportWith(tpl);
+  }catch(err){alert('匯出失敗：'+err.message);}
+}
+async function roiTplPicked(input){
+  const file=input.files[0];input.value='';if(!file)return;
+  try{
+    const tpl={name:file.name,buf:await file.arrayBuffer(),savedAt:new Date().toISOString()};
+    await roiFill(tpl.buf.slice(0)); // 先試填一次，確認是可用的範本
+    await roiTplPut(tpl);
+    roiStatus('✓ 已記住投報範本：'+file.name,5000);
+    if(_roiPending){_roiPending=false;await roiExportWith(tpl);}
+  }catch(err){_roiPending=false;alert('這個檔案不能當投報範本：'+err.message);}
+}
+async function roiExportWith(tpl){
+  roiStatus('產生投報 Excel 中…');
+  const {blob,fname}=await roiFill(tpl.buf.slice(0));
+  const url=URL.createObjectURL(blob),a=document.createElement('a');
+  a.href=url;a.download=fname;document.body.appendChild(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),4000);
+  roiStatus(`✓ 已匯出 ${fname}（範本：${tpl.name}；Shift＋點擊可更換範本）`,8000);
 }
 
 function loadProject(input){
